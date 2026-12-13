@@ -3,7 +3,7 @@
     python -m combined.server            then open http://127.0.0.1:5000
 
 The Compare page shows the largest collection with saved results. Live pages (Search, Model flow, Browse) use the
-largest one below the full set, because the full set is too slow to search live on a laptop; set IR_SIZE=full to
+largest one below the full set whose index is built (python -m combined.collection <size>), because the full set is too slow to search live on a laptop; set IR_SIZE=full to
 use it anyway. Models load the first time they are needed.
 """
 import ast
@@ -18,12 +18,12 @@ import numpy as np
 from flask import Flask, abort, jsonify, request, send_from_directory
 
 from browsing.models import Hierarchy, Hypertext, PAGE_SIZE, flat_page, reading_minutes
-from combined.catalog import DEFAULTS, EDGES, open_collection
+from combined.catalog import DEFAULTS, EDGES, learned_models, open_collection, track_params
 from combined.collection import FIELDS, RELATIONS, TRACKS, event_text
 from combined.evaluate import RESULTS, build_queries
 from combined.fast.rankers import Rankers
 from combined.flows import FLOWS, boolean_query, step
-from combined.registry import FAMILIES, MODELS, OTHERS
+from combined.registry import FAMILIES, MODELS, NEEDS, OTHERS
 from setmodels.extended_boolean import ExtendedBoolean, normalize_query
 from setmodels.fuzzy import Fuzzy
 from week1.preprocess import preprocess, stem
@@ -33,7 +33,9 @@ from week7.lsi import LSI
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).parent / "static"
+INDEXES = ROOT / "data" / "soda"
 app = Flask(__name__, static_folder=str(STATIC), static_url_path="/static")
+app.json.sort_keys = False          # keep the order the lectures use (needs, evidence, fusion sources)
 
 
 def available_sizes():
@@ -59,10 +61,7 @@ class World:
         return self.parts[key]
 
     def params_for(self, track):
-        p = dict(self.params)
-        if track == "dialogue":
-            p["weights"] = {f: w for f, w in DEFAULTS["weights"].items() if f != "narrative"}
-        return p
+        return track_params(track, self.params)
 
     def rankers(self, track):
         return self._once(("r", track), lambda: Rankers(self.collection, track))
@@ -78,6 +77,11 @@ class World:
 
     def lsi(self, track):
         return self._once(("l", track), lambda: LSI(self.rankers(track).index, self.collection.folder, track, self.params["k"]))
+
+    def learned(self, track):
+        """Weeks 9, 10 and 13: fitted on this collection's dev queries the first time (a few minutes), then loaded."""
+        return self._once(("n", track), lambda: learned_models(self.collection, track, self.params_for(track), self.dev,
+                                                               self.rankers(track)))
 
     def hierarchy(self):
         return self._once("h", lambda: Hierarchy(self.collection, self.lsi("all")))
@@ -95,9 +99,23 @@ def get_world():
         sizes = available_sizes()
         if not sizes:
             abort(503, "No results yet. Run python -m combined.evaluate first.")
-        live = [s for s in sizes if s != "full"] or sizes
-        world = World(os.environ.get("IR_SIZE", live[-1]))
+        built = [s for s in sizes if (INDEXES / f"index_{s}" / "vocab.json").exists()]
+        if not built:
+            abort(503, "No index is built for any collection with results. Run python -m combined.collection 10000 first.")
+        size = os.environ.get("IR_SIZE") or ([s for s in built if s != "full"] or built)[-1]
+        if size not in built:
+            abort(503, f"IR_SIZE={size} has no built index. Built: {', '.join(built)}.")
+        world = World(size)
     return world
+
+
+def scored_models():
+    """For each collection size with saved results, the models it has scores for."""
+    out = {}
+    for size in available_sizes():
+        with (RESULTS / size / "summary_all.csv").open(encoding="utf-8") as f:
+            out[size] = [r["model"] for r in csv.DictReader(f) if r["family"] != "baseline"]
+    return out
 
 
 def track_arg():
@@ -146,9 +164,9 @@ def meta():
     w = get_world()
     return jsonify({
         "size": w.size, "documents": w.collection.N, "terms": len(w.collection.terms), "sizes": available_sizes(),
-        "families": FAMILIES, "params": w.params, "edges": sorted(EDGES),
-        "models": [{"name": n, "week": m["week"], "family": m["family"], "idea": m["idea"], "slides": m["slides"]}
-                   for n, m in MODELS.items()],
+        "families": FAMILIES, "params": w.params, "edges": sorted(EDGES), "needs": NEEDS, "scored": scored_models(),
+        "models": [{"name": n, "week": m["week"], "family": m["family"], "idea": m["idea"], "slides": m["slides"],
+                    "uses": m["uses"], "needs": m["needs"]} for n, m in MODELS.items()],
         "others": [{"name": n, "week": m["week"], "idea": m["idea"], "slides": m["slides"]} for n, m in OTHERS.items()],
         "samples": [q["text"] for q in w.test[:40]],
     })
@@ -220,7 +238,7 @@ def results():
     picked = [r for r in per_query if r["query"] in set(query_ids)]
     return jsonify({"size": size, "track": track, "summary": rows, "per_query": picked, "queries": query_ids,
                     "classify": load("classify.json"), "sweeps": load("sweeps.json"), "extras": load("extras.json"),
-                    "params": load("params.json"), "scale": load("scale.json")})
+                    "params": load("params.json"), "scale": load("scale.json"), "learned": load(f"learned_{track}.json")})
 
 
 @app.get("/api/doc/<int:doc>")

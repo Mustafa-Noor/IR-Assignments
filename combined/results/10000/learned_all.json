@@ -1,0 +1,218 @@
+{
+ "embeddings": {
+  "turns": 85094,
+  "words": 3802,
+  "pairs": 3958630,
+  "dim": 100,
+  "negatives": 5,
+  "loss": [
+   3.0131,
+   2.6585,
+   2.6098,
+   2.5785,
+   2.5582,
+   2.5337,
+   2.5249,
+   2.5152,
+   2.5067,
+   2.4988,
+   2.4757,
+   2.4736,
+   2.4706,
+   2.4667,
+   2.4649,
+   2.444,
+   2.4442,
+   2.443,
+   2.441,
+   2.4394
+  ],
+  "seconds": 141.3,
+  "neighbours": {
+   "doctor": [
+    "medic",
+    "surgeri",
+    "prescrib",
+    "hospit",
+    "diagnos"
+   ],
+   "exam": [
+    "semest",
+    "biolog",
+    "textbook",
+    "grade",
+    "test"
+   ],
+   "dog": [
+    "pet",
+    "backyard",
+    "kitten",
+    "adopt",
+    "chase"
+   ],
+   "car": [
+    "drive",
+    "bike",
+    "flat",
+    "driver",
+    "road"
+   ],
+   "birthday": [
+    "host",
+    "picnic",
+    "trick",
+    "tim",
+    "costum"
+   ],
+   "money": [
+    "debt",
+    "loan",
+    "cash",
+    "bill",
+    "expens"
+   ]
+  }
+ },
+ "hybrid_alpha": {
+  "alpha": 0.9,
+  "sweep": {
+   "0.0": 0.20025633000822932,
+   "0.1": 0.29450899334092656,
+   "0.2": 0.3725584305069446,
+   "0.3": 0.42480152437652025,
+   "0.4": 0.45803229183889527,
+   "0.5": 0.48266447040991134,
+   "0.6": 0.4981131446059871,
+   "0.7": 0.5056760205674594,
+   "0.8": 0.5105196430822814,
+   "0.9": 0.5112068548112704,
+   "1.0": 0.5069628056996667
+  }
+ },
+ "neural": {
+  "queries": 173,
+  "rows": 17300,
+  "pairs": 39960,
+  "hidden": 16,
+  "features": [
+   "Keyword overlap",
+   "TF-IDF",
+   "BM25",
+   "Field BM25",
+   "Embedding cosine",
+   "Length |d|/avg"
+  ],
+  "loss": [
+   0.2222,
+   0.1638,
+   0.1497,
+   0.1416,
+   0.1368,
+   0.1338,
+   0.1318,
+   0.1304,
+   0.1293,
+   0.1285,
+   0.1278,
+   0.1273,
+   0.1268,
+   0.1265,
+   0.1261,
+   0.1259,
+   0.1256,
+   0.1254,
+   0.1252,
+   0.1249
+  ]
+ },
+ "belief": {
+  "Narrative match": 0.5509,
+  "Opening match": 0.1676,
+  "Body match": 0.1133,
+  "Closing match": 0.0694,
+  "Semantic similarity": 0.1942,
+  "Term coverage": 0.3763
+ },
+ "fusion": {
+  "weights": {
+   "BM25": 0.1,
+   "Field BM25": 0.8,
+   "Inference network": 0.0,
+   "Word embeddings": 0.1
+  },
+  "top": [
+   {
+    "weights": {
+     "BM25": 0.1,
+     "Field BM25": 0.8,
+     "Inference network": 0.0,
+     "Word embeddings": 0.1
+    },
+    "MAP": 0.6009
+   },
+   {
+    "weights": {
+     "BM25": 0.2,
+     "Field BM25": 0.7,
+     "Inference network": 0.0,
+     "Word embeddings": 0.1
+    },
+    "MAP": 0.6001
+   },
+   {
+    "weights": {
+     "BM25": 0.0,
+     "Field BM25": 0.9,
+     "Inference network": 0.0,
+     "Word embeddings": 0.1
+    },
+    "MAP": 0.5997
+   },
+   {
+    "weights": {
+     "BM25": 0.2,
+     "Field BM25": 0.6,
+     "Inference network": 0.0,
+     "Word embeddings": 0.2
+    },
+    "MAP": 0.5994
+   },
+   {
+    "weights": {
+     "BM25": 0.0,
+     "Field BM25": 0.8,
+     "Inference network": 0.0,
+     "Word embeddings": 0.2
+    },
+    "MAP": 0.599
+   },
+   {
+    "weights": {
+     "BM25": 0.3,
+     "Field BM25": 0.6,
+     "Inference network": 0.0,
+     "Word embeddings": 0.1
+    },
+    "MAP": 0.5989
+   },
+   {
+    "weights": {
+     "BM25": 0.2,
+     "Field BM25": 0.8,
+     "Inference network": 0.0,
+     "Word embeddings": 0.0
+    },
+    "MAP": 0.5985
+   },
+   {
+    "weights": {
+     "BM25": 0.1,
+     "Field BM25": 0.7,
+     "Inference network": 0.0,
+     "Word embeddings": 0.2
+    },
+    "MAP": 0.5984
+   }
+  ]
+ }
+}

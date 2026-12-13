@@ -7,7 +7,9 @@
 <link rel="stylesheet" href="/static/vendor/katex.min.css">
 <script defer src="/static/vendor/katex.min.js"></script>
 <style>
-  /* Qadam palette: #031716 #032F30 #0A7075 #0C969C #6BA3BE #274D60 */
+  /* Qadam palette: #031716 #032F30 #0A7075 #0C969C #6BA3BE #274D60.
+     Model families --s1..--s8: the dataviz reference categorical palette, fixed order, validated (CVD, lightness,
+     chroma) against this page's light #FFFFFF and dark #062A2B surfaces. */
   @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-display: swap; src: url("/static/vendor/atkinson-400.woff2") format("woff2"); }
   @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 700; font-display: swap; src: url("/static/vendor/atkinson-700.woff2") format("woff2"); }
   :root {
@@ -19,7 +21,7 @@
     --shadow: 0 1px 2px rgba(3, 23, 22, .06), 0 4px 12px rgba(3, 47, 48, .06);
     --shadow-hover: 0 2px 4px rgba(3, 23, 22, .08), 0 12px 28px rgba(3, 47, 48, .12);
     --radius: 14px;
-    --s1: #0C969C; --s2: #E8743B; --s3: #274D60; --s4: #E0A100; --s5: #D9689A; --s6: #6250D6;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -29,7 +31,7 @@
       --soft-sky: rgba(107, 163, 190, .16); --mark: rgba(12, 150, 156, .38); --input-bg: #032F30; --good: #5FD09A; --bad: #FF9C93;
       --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 12px rgba(0, 0, 0, .25);
       --shadow-hover: 0 2px 4px rgba(0, 0, 0, .35), 0 12px 28px rgba(0, 0, 0, .4);
-      --s3: #6BA3BE; --s4: #D69A00; --s6: #9085E9;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
     }
   }
   :root[data-theme="dark"] {
@@ -39,7 +41,7 @@
     --soft-sky: rgba(107, 163, 190, .16); --mark: rgba(12, 150, 156, .38); --input-bg: #032F30; --good: #5FD09A; --bad: #FF9C93;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 12px rgba(0, 0, 0, .25);
     --shadow-hover: 0 2px 4px rgba(0, 0, 0, .35), 0 12px 28px rgba(0, 0, 0, .4);
-    --s3: #6BA3BE; --s4: #D69A00; --s6: #9085E9;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: "Atkinson Hyperlegible", system-ui, sans-serif; font-size: 16px; line-height: 1.55; color: var(--ink); background: var(--bg); }
@@ -153,6 +155,24 @@
   mark { background: var(--mark); color: inherit; padding: 0 3px; border-radius: 4px; }
   .empty { color: var(--muted); padding: 28px 16px; text-align: center; border: 1.5px dashed var(--p-sky); border-radius: var(--radius); background: var(--soft-sky); list-style: none; }
 
+  /* Map */
+  .lineage .edge { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .45; transition: opacity .15s; }
+  .lineage .node circle { stroke: var(--surface); stroke-width: 2; }
+  .lineage .node.unscored circle { fill: var(--surface); stroke: var(--muted); stroke-dasharray: 3 3; }
+  .lineage .edge.long { opacity: .16; }
+  .lineage.hl .edge { opacity: .08; }
+  .lineage.hl .edge.on { opacity: 1; stroke: var(--ink); stroke-width: 2; }
+  .lineage.hl .node { opacity: .3; }
+  .lineage.hl .node.on { opacity: 1; }
+  .lineage .week { fill: var(--ink); font-weight: 700; font-size: 12.5px; }
+  .lineage .node { cursor: default; }
+  .frontier { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 4; }
+  table.cap td.mark { text-align: center; padding: 4px 6px; }
+  table.cap th.need { white-space: normal; min-width: 84px; font-size: 13px; vertical-align: bottom; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; }
+  .chip { display: inline-block; font-size: 12.5px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin: 2px 4px 2px 0; white-space: nowrap; }
+  .chip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+
   /* Flow */
   .flow-step { position: relative; padding: 0 0 14px 36px; }
   .flow-step:not(:last-child)::before { content: ""; position: absolute; left: 12px; top: 28px; bottom: 0; width: 2px; background: linear-gradient(180deg, var(--p-bright), var(--p-sky)); opacity: .5; }
@@ -255,7 +275,7 @@ const store = {
 let META = null;
 const familyColor = (f) => `var(--s${META.families.indexOf(f) + 1})`;
 const modelFamily = (n) => META.models.find((m) => m.name === n)?.family;
-const TABS = [["compare", "Compare"], ["search", "Search"], ["flow", "Model flow"], ["browse", "Browse"], ["tuning", "Tuning"], ["math", "Math & code"]];
+const TABS = [["compare", "Compare"], ["map", "Map"], ["search", "Search"], ["flow", "Model flow"], ["browse", "Browse"], ["tuning", "Tuning"], ["math", "Math & code"]];
 const state = { tab: "compare", query: "", track: store.get("track", "all"), size: null, model: "BM25" };
 
 function renderTabs() {
@@ -264,6 +284,7 @@ function renderTabs() {
 $("#tabs").addEventListener("click", (e) => { const id = e.target.dataset.tab; if (id) open(id); });
 const HINTS = {
   compare: "Accuracy, precision, recall and F1 for every model on the same queries.",
+  map: "How the models build on each other, what each costs, and which one to pick for which need.",
   search: "Pick a sample event to see which results count as relevant. Boolean models accept AND, OR, NOT and BUT NOT.",
   flow: "Each model has its own path from query to results, with the real values from the collection.",
   browse: "Three ways to explore without a query: a flat list, a guided hierarchy, and links between dialogues.",
@@ -273,8 +294,8 @@ const HINTS = {
 function syncHeader() {
   const t = state.tab;
   $("#f-model").hidden = t !== "flow";
-  $("#f-track").hidden = !["compare", "search", "flow"].includes(t);
-  $("#f-size").hidden = !["compare", "tuning"].includes(t);
+  $("#f-track").hidden = !["compare", "map", "search", "flow"].includes(t);
+  $("#f-size").hidden = !["compare", "map", "tuning"].includes(t);
   $("#track").value = state.track;
   $("#model").value = state.model;
   $("#hint").textContent = HINTS[t];
@@ -293,7 +314,7 @@ $("#search-form").addEventListener("submit", (e) => {
 });
 $("#track").onchange = (e) => {
   state.track = e.target.value; store.set("track", state.track);
-  if (state.tab === "compare") compare();
+  if (state.tab === "compare" || state.tab === "map") PAGES[state.tab]();
   else if (state.query) (state.tab === "flow" ? runFlow : runSearch)();
 };
 $("#size").onchange = (e) => { state.size = e.target.value; PAGES[state.tab](); };
@@ -457,7 +478,7 @@ async function compare() {
   <div class="panel"><h2>Every metric</h2><p class="muted">Select a column to sort. This table holds every value in the charts.</p>${scoreTable(rows, sort)}</div>
   <div class="grid2" style="margin-bottom:16px">
     <div class="panel"><h2>Finding documents that share no query word</h2>
-      <p class="muted">Share of such relevant dialogues found in the top 1,000. The other ${real.length - gap.length} models score 0 because they only match words. This is the job Week 7's models were built for.</p>
+      <p class="muted">Share of such relevant dialogues found in the top 1,000. The other ${real.length - gap.length} models score 0 because they only match words. This is the job the semantic models of Weeks 7 and 9 were built for.</p>
       <div class="scroll">${barPanels(gap, [["gap_recall", "Gap recall"]])}</div></div>
     <div class="panel"><h2>Speed</h2><p class="muted">Average time per query in milliseconds.</p>
       <div class="scroll">${barPanels(speed, [["ms", "ms/query"]], true)}</div></div>
@@ -716,8 +737,184 @@ async function tuning() {
       ${heatmap(k1s.map((k) => "k₁ " + k), bs, (i, j) => (s.bm25[`${k1s[i]},${bs[j]}`] - lo) / (hi - lo || 1), (r, c, v) => `${r}, b ${c}: MAP ${(lo + v * (hi - lo)).toFixed(3)}`, { cell: 44, left: 60, top: 22, colLabels: true, max: 340, label: "BM25 MAP grid" })}</div>
     <div class="panel"><h3>Proximal nodes: λ</h3><div class="scroll">${bars(s.proximal_lambda, "MAP")}</div></div>
     <div class="panel"><h3>Field BM25: field weights</h3><div class="scroll">${bars(s.field_weights, "MAP")}</div></div>
-    <div class="panel"><h3>LSI: concepts k</h3><p class="muted">The test results on this page used k = ${data.params.k}.</p><div class="scroll">${bars(s.lsi_k, "MAP")}</div></div></div>`;
+    <div class="panel"><h3>LSI: concepts k</h3><p class="muted">The test results on this page used k = ${data.params.k}.</p><div class="scroll">${bars(s.lsi_k, "MAP")}</div></div></div>
+    ${data.learned ? learnedSection(data.learned) : ""}`;
   } catch (e) { main.innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+}
+
+// ---------- map: how the models connect, what they cost, which to choose ----------
+const MAP_METRICS = [["f1@10", "F1@10"], ["MAP", "MAP"], ["nDCG@10", "nDCG@10"], ["gap_recall", "Gap recall"]];
+
+function lineage(models, rows, metric, label) {
+  const weeks = [...new Set(models.map((m) => m.week))].sort((a, b) => a - b);
+  const colW = 150, rowH = 74, top = 44, left = 10, rMax = 17;
+  const cols = weeks.map((w) => models.filter((m) => m.week === w));
+  const H = top + Math.max(...cols.map((c) => c.length)) * rowH + 10, W = left * 2 + weeks.length * colW;
+  const vals = models.map((m) => num(rows[m.name]?.[metric])).filter((v) => v != null);
+  const max = Math.max(...vals, 1e-6);
+  const pos = {};
+  cols.forEach((col, ci) => col.forEach((m, i) => {
+    const v = num(rows[m.name]?.[metric]);
+    pos[m.name] = { x: left + ci * colW + colW / 2, y: top + 18 + i * rowH, r: v == null ? 7 : 4 + (rMax - 4) * Math.sqrt(v / max), v };
+  }));
+  let out = `<svg class="lineage" viewBox="0 0 ${W} ${H}" style="min-width:${Math.min(W, 1000)}px;width:100%;max-width:${W * 1.15}px" role="img" aria-label="Lineage of the retrieval models by week, sized by ${esc(label)}">
+    <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--muted)"/></marker></defs>`;
+  weeks.forEach((w, ci) => { out += `<text class="week" x="${left + ci * colW + colW / 2}" y="16" text-anchor="middle">Week ${w}</text>`; });
+  models.forEach((m) => (m.uses || []).forEach((u) => {
+    const a = pos[u], b = pos[m.name];
+    if (!a || !b) return;
+    let d;
+    if (Math.abs(a.x - b.x) < 1) {          // same week: arc out to the left
+      const bend = 34 + Math.abs(a.y - b.y) * 0.12;
+      d = `M${a.x - a.r} ${a.y} C${a.x - a.r - bend} ${a.y} ${b.x - b.r - bend} ${b.y} ${b.x - b.r - 2} ${b.y}`;
+    } else {
+      const mx = (a.x + b.x) / 2;
+      d = `M${a.x + a.r} ${a.y} C${mx} ${a.y} ${mx} ${b.y} ${b.x - b.r - 2} ${b.y}`;
+    }
+    out += `<path class="edge${Math.abs(a.x - b.x) > colW * 1.5 ? " long" : ""}" data-from="${esc(u)}" data-to="${esc(m.name)}" d="${d}" marker-end="url(#arrow)"/>`;
+  }));
+  models.forEach((m) => {
+    const p = pos[m.name], scored = p.v != null;
+    const tipText = `${m.name} (Week ${m.week}, ${m.family}): ${scored ? `${label} ${p.v.toFixed(3)}` : "not scored at this collection size"}. ${m.uses?.length ? "Built on " + m.uses.join(", ") + "." : "No earlier model."}`;
+    out += `<g class="node${scored ? "" : " unscored"}" data-node="${esc(m.name)}" tabindex="0" data-tip="${esc(tipText)}">
+      <circle cx="${p.x}" cy="${p.y}" r="22" fill="transparent" stroke="none"/>
+      <circle cx="${p.x}" cy="${p.y}" r="${p.r}" fill="${familyColor(m.family)}"/>
+      <text class="label" x="${p.x}" y="${p.y + rMax + 14}" text-anchor="middle">${esc(m.name)}</text>
+      <text x="${p.x}" y="${p.y + rMax + 28}" text-anchor="middle">${scored ? p.v.toFixed(3) : "not scored"}</text></g>`;
+  });
+  return out + "</svg>";
+}
+
+function bindLineage(svg) {
+  const light = (name) => {
+    if (!name) { svg.classList.remove("hl"); svg.querySelectorAll(".on").forEach((e) => e.classList.remove("on")); return; }
+    svg.classList.add("hl");
+    const linked = new Set([name]);
+    svg.querySelectorAll(".edge").forEach((e) => {
+      const on = e.dataset.from === name || e.dataset.to === name;
+      e.classList.toggle("on", on);
+      if (on) { linked.add(e.dataset.from); linked.add(e.dataset.to); }
+    });
+    svg.querySelectorAll(".node").forEach((n) => n.classList.toggle("on", linked.has(n.dataset.node)));
+  };
+  svg.querySelectorAll(".node").forEach((n) => {
+    n.addEventListener("mouseenter", () => light(n.dataset.node));
+    n.addEventListener("focus", () => light(n.dataset.node));
+    n.addEventListener("mouseleave", () => light(null));
+    n.addEventListener("blur", () => light(null));
+  });
+}
+
+function costMap(pts, metric, label) {
+  // Effectiveness (y) against time per query (x, log scale). The dashed line joins the models nothing beats on both.
+  const W = 600, H = 400, L = 52, B = 44, T = 14, R = 20;
+  const ms = pts.map((r) => Math.max(+r.ms, 0.01)), lo = Math.floor(Math.log10(Math.min(...ms))), hi = Math.ceil(Math.log10(Math.max(...ms)));
+  const yMax = Math.min(1, Math.ceil(Math.max(...pts.map((r) => +r[metric])) * 10 + .01) / 10) || 1;
+  const X = (v) => L + ((Math.log10(Math.max(v, 0.01)) - lo) / (hi - lo || 1)) * (W - L - R), Y = (v) => H - B - (v / yMax) * (H - B - T);
+  let out = `<svg viewBox="0 0 ${W} ${H}" style="width:100%" role="img" aria-label="${esc(label)} against milliseconds per query">`;
+  for (let e = lo; e <= hi; e++) out += `<line class="gridline" x1="${X(10 ** e)}" x2="${X(10 ** e)}" y1="${T}" y2="${H - B}"/><text x="${X(10 ** e)}" y="${H - B + 16}" text-anchor="middle">${10 ** e >= 1 ? (10 ** e).toLocaleString() : 10 ** e}</text>`;
+  for (let i = 0; i <= 4; i++) { const v = (yMax * i) / 4; out += `<line class="gridline" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`; }
+  out += `<text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">Milliseconds per query (log scale)</text><text transform="translate(13 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">${esc(label)}</text>`;
+  const sorted = [...pts].sort((a, b) => +a.ms - +b.ms);
+  const frontier = []; let best = -1;
+  sorted.forEach((r) => { if (+r[metric] > best) { frontier.push(r); best = +r[metric]; } });
+  out += `<polyline class="frontier" points="${frontier.map((r) => `${X(+r.ms)},${Y(+r[metric])}`).join(" ")}"/>`;
+  const onFront = new Set(frontier.map((r) => r.model));
+  pts.forEach((r) => {
+    const x = X(+r.ms), y = Y(+r[metric]);
+    out += `<circle cx="${x}" cy="${y}" r="13" fill="transparent" tabindex="0" data-tip="${esc(r.model)}: ${label} ${fmt(r[metric])}, ${fmt(r.ms, 1)} ms per query${onFront.has(r.model) ? ". Nothing is both faster and better." : ""}"/>`;
+    out += `<circle cx="${x}" cy="${y}" r="5" fill="${familyColor(r.family)}" stroke="var(--surface)" stroke-width="2" pointer-events="none"/>`;
+  });
+  let lastY = -99;                                 // direct labels for the frontier only, nudged apart
+  frontier.slice().sort((a, b) => Y(+b[metric]) - Y(+a[metric])).forEach((r) => {
+    let y = Y(+r[metric]) - 9; if (Math.abs(y - lastY) < 13) y = lastY - 13; lastY = y;     // above the point, clear of the line
+    const x = X(+r.ms), right = x > W * 0.6;
+    out += `<text class="label" x="${right ? x - 9 : x + 9}" y="${y}" text-anchor="${right ? "end" : "start"}">${esc(r.model)}</text>`;
+  });
+  return out + "</svg>";
+}
+
+function needMetric(need) {
+  if (need === "Semantic search") return ["gap_recall", "gap recall"];
+  if (need === "Exact rules") return ["f1@10", "F1@10"];
+  return ["MAP", "MAP"];
+}
+
+async function mapPage() {
+  const main = $("#main");
+  if (!META.needs) { main.innerHTML = `<p class="error">The server is running older code than this page. Stop it (Ctrl+C) and start it again with python -m combined.server.</p>`; return; }
+  main.classList.add("loading");
+  let data;
+  try { data = await api(`/api/results?track=${state.track}&size=${state.size ?? ""}`); }
+  catch (e) { main.classList.remove("loading"); main.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+  main.classList.remove("loading");
+  state.size = data.size;
+  const metric = state.mapMetric ?? "f1@10", label = MAP_METRICS.find(([k]) => k === metric)[1];
+  const rows = Object.fromEntries(data.summary.map((r) => [r.model, r]));
+  const models = [...META.models].sort((a, b) => a.week - b.week);
+  const scored = data.summary.filter((r) => r.family !== "baseline" && num(r[metric]) != null);
+  const missing = models.filter((m) => !rows[m.name]);
+  const chip = (n) => `<span class="chip"><i style="background:${familyColor(modelFamily(n))}"></i>${esc(n)}</span>`;
+  const needRows = Object.entries(META.needs).map(([need, suggested]) => {
+    const serving = models.filter((m) => m.needs.includes(need)).map((m) => m.name);
+    const [k, kl] = needMetric(need);
+    const ranked = serving.filter((n) => num(rows[n]?.[k]) != null).sort((a, b) => rows[b][k] - rows[a][k]);
+    return `<tr><td><b>${esc(need)}</b></td><td>${esc(suggested)}</td><td>${serving.map(chip).join("")}</td>
+      <td>${ranked.length ? `${chip(ranked[0])}<span class="muted">${kl} ${fmt(rows[ranked[0]][k])}</span>` : `<span class="muted">not scored at this size</span>`}</td></tr>`;
+  }).join("");
+  const needs = Object.keys(META.needs);
+  const capRows = models.map((m) => `<tr><td>${esc(m.name)}</td><td class="num">${m.week}</td>
+    ${needs.map((n) => m.needs.includes(n) ? `<td class="mark"><span class="dot" style="background:${familyColor(m.family)}" role="img" aria-label="yes" title="${esc(m.name)}: ${esc(n)}"></span></td>` : `<td class="mark" aria-label="no"></td>`).join("")}
+    <td class="num">${fmt(rows[m.name]?.[metric])}</td></tr>`).join("");
+  main.innerHTML = `
+  <div class="panel"><h2>How the models connect</h2>
+    <p class="muted">Columns are lecture weeks. An arrow runs from a model to a later one built on it. Circle area shows ${esc(label)} on ${SIZE(data.size)} dialogues. Hover or tab to a model to light up what it uses and what uses it.${missing.length ? ` ${missing.length} models have no saved scores at this size, so they show as dashed circles; run <code>python -m combined.evaluate ${esc(data.size)}</code> to add them.` : ""}</p>
+    <div class="row controls"><label class="muted">Size circles by <select id="map-metric">${MAP_METRICS.map(([k, l]) => `<option value="${k}" ${k === metric ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+    ${legend()}<div class="scroll">${lineage(models, rows, metric, label)}</div></div>
+  <div class="grid2" style="margin-bottom:16px">
+    <div class="panel"><h2>Effectiveness against cost</h2>
+      <p class="muted">${esc(label)} against time per query. The dashed line joins the models that no other model beats on both, and only those are labelled; hover any point for its name.</p>
+      ${legend()}${costMap(scored, metric, label)}</div>
+    <div class="panel"><h2>Which model for which need</h2>
+      <p class="muted">The Week 12 notes' model selection table (§6), plus three needs later weeks add, with the measured winner on this collection. Semantic search is judged by gap recall: finding relevant dialogues that share no query word.</p>
+      <div class="scroll"><table><thead><tr><th>Need</th><th>Notes suggest</th><th>Models here</th><th>Best here</th></tr></thead><tbody>${needRows}</tbody></table></div></div>
+  </div>
+  <div class="panel"><h2>What each model can do</h2>
+    <p class="muted">A dot means the model serves that need. The last column repeats ${esc(label)} for comparison.</p>
+    <div class="scroll"><table class="cap"><thead><tr><th>Model</th><th class="num">Week</th>${needs.map((n) => `<th class="need">${esc(n)}</th>`).join("")}<th class="num">${esc(label)}</th></tr></thead><tbody>${capRows}</tbody></table></div></div>`;
+  bindLineage($(".lineage", main));
+  $("#map-metric").onchange = (e) => { state.mapMetric = e.target.value; mapPage(); };
+}
+
+function lossChart(values, label) {
+  // One series, so no legend: a 2px line over training progress, hover for each value.
+  const W = 420, H = 180, L = 44, B = 30, T = 10, R = 12;
+  const lo = Math.min(...values), hi = Math.max(...values), pad = (hi - lo || 1) * 0.1;
+  const X = (i) => L + (i / Math.max(values.length - 1, 1)) * (W - L - R), Y = (v) => H - B - ((v - lo + pad) / (hi - lo + 2 * pad)) * (H - B - T);
+  let out = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:520px" role="img" aria-label="${esc(label)} during training">`;
+  [lo, (lo + hi) / 2, hi].forEach((v) => { out += `<line class="gridline" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`; });
+  out += `<text x="${L}" y="${H - 8}">start</text><text x="${W - R}" y="${H - 8}" text-anchor="end">end of training</text>`;
+  out += `<polyline fill="none" stroke="${familyColor("neural")}" stroke-width="2" points="${values.map((v, i) => `${X(i)},${Y(v)}`).join(" ")}"/>`;
+  values.forEach((v, i) => { out += `<circle cx="${X(i)}" cy="${Y(v)}" r="9" fill="transparent" tabindex="0" data-tip="${esc(label)} ${v.toFixed(4)} at ${Math.round((100 * (i + 1)) / values.length)}% of training"/>`; });
+  return out + "</svg>";
+}
+
+function learnedSection(x) {
+  const e = x.embeddings, n = x.neural, bars = (o, l, fam) => barPanels(Object.entries(o).map(([k, v]) => ({ model: k, family: fam, v })), [["v", l]]);
+  const fusion = x.fusion.top;
+  return `<h2 style="margin-top:8px">What the Week 9, 10 and 13 models learned</h2>
+  <p class="muted">All learned from this collection: the embeddings from its text, everything else from the dev queries only.</p>
+  <div class="grid2">
+    <div class="panel"><h3>Word embeddings: skip-gram training</h3><p class="muted">${e.pairs.toLocaleString()} word pairs from ${e.turns.toLocaleString()} turns, ${e.dim} dimensions, ${e.seconds} s. The loss falls as words that share turns move together.</p>
+      ${lossChart(e.loss, "Loss")}
+      <div class="scroll"><table><thead><tr><th>Word</th><th>Nearest learned neighbours</th></tr></thead><tbody>${Object.entries(e.neighbours).map(([w, ns]) => `<tr><td>${esc(w)}</td><td>${esc(ns.join(", "))}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="panel"><h3>Neural ranker: pairwise training</h3><p class="muted">${n.pairs.toLocaleString()} (relevant, non-relevant) pairs from ${n.queries} dev queries, ${n.hidden} hidden units. Inputs: ${esc(n.features.join(", "))}.</p>
+      ${lossChart(n.loss, "RankNet loss")}</div>
+    <div class="panel"><h3>Hybrid: α, the lexical share</h3><p class="muted">Chosen α = ${x.hybrid_alpha.alpha}. At 0 only the embedding counts, at 1 only BM25.</p><div class="scroll">${bars(x.hybrid_alpha.sweep, "dev MAP", "neural")}</div></div>
+    <div class="panel"><h3>Belief network: how reliable each evidence is</h3><p class="muted">p = precision of that evidence's own top 10 on dev queries. It sets how much each node can raise the belief.</p><div class="scroll">${bars(x.belief, "p", "probabilistic")}</div></div>
+    <div class="panel"><h3>Weighted fusion: best weight splits</h3><p class="muted">All 286 splits in steps of 0.1 were scored on dev queries. The best eight, with α on BM25, β on Field BM25, γ on the inference network and δ on word embeddings:</p>
+      <div class="scroll"><table><thead><tr>${Object.keys(fusion[0].weights).map((k, i) => `<th class="num" title="${esc(k)}">${"αβγδ"[i]} ${esc(k.split(" ")[0])}</th>`).join("")}<th class="num">dev MAP</th></tr></thead><tbody>${fusion.map((r, i) => `<tr class="${i ? "" : "best"}">${Object.values(r.weights).map((v) => `<td class="num">${v.toFixed(1)}</td>`).join("")}<td class="num">${r.MAP.toFixed(3)}</td></tr>`).join("")}</tbody></table></div></div>
+  </div>`;
 }
 
 // ---------- math & code ----------
@@ -735,11 +932,13 @@ async function math() {
   $("#m").onchange = load; load();
 }
 
-const PAGES = { compare, search, flow, browse, tuning, math };
+const PAGES = { compare, map: mapPage, search, flow, browse, tuning, math };
 (async () => {
   try {
     META = await api("/api/meta");
-    state.size = META.sizes[META.sizes.length - 1];      // Compare opens on the largest scored collection
+    // Open on the largest collection that has scores for every model; later sizes may lack the newest models.
+    const complete = META.sizes.filter((z) => META.models.every((m) => META.scored?.[z]?.includes(m.name)));
+    state.size = (complete.length ? complete : META.sizes)[(complete.length ? complete : META.sizes).length - 1];
     const scored = state.size === META.size ? "" : ` · scores for ${SIZE(state.size)}`;
     $("#status").textContent = `${META.documents.toLocaleString()} real SODA dialogues searchable live${scored} · ${META.models.length} retrieval models`;
     $("#samples").innerHTML = META.samples.map((s) => `<option value="${esc(s)}">`).join("");

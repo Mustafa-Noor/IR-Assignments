@@ -1,7 +1,8 @@
 """Every model behind one interface, grouped the way the slides group them.
 
 family follows the slides' taxonomy: classical, probabilistic, structured, set-theoretic, algebraic,
-plus the search-engine foundations, browsing and classification.
+plus the search-engine foundations, browsing and classification, and the later lectures' neural (Week 9) and
+fusion (Week 13). Week 10's inference and belief networks are probabilistic extensions, so they join probabilistic.
 kind:  "ranked" returns a ranking, "set" returns an unordered set, "graded" returns a ranked set.
 """
 from dataclasses import dataclass
@@ -14,6 +15,11 @@ from setmodels.fuzzy import Fuzzy
 from week1.preprocess import preprocess
 from week7.gvsm import GVSM
 from week7.lsi import LSI
+from week9.embeddings import Embeddings
+from week9.neural import Hybrid, NeuralRanker
+from week10.belief import BeliefNetwork
+from week10.inference import InferenceNetwork
+from week13.fusion import ReciprocalRankFusion, Sources, WeightedFusion
 
 # Structural links between a dialogue's nodes (the role of slide 17's links between paper sections).
 EDGES = {("narrative", "opening"), ("narrative", "body"), ("narrative", "closing"),
@@ -31,10 +37,28 @@ class Model:
     run: Callable          # query dict -> document ids
 
 
-def build_models(collection, track="all", params=None, with_algebraic=True):
+def learned_models(collection, track, p, dev, rankers):
+    """Weeks 9, 10 and 13. Anything they learn (embeddings, α, network weights, reliabilities, fusion weights) is
+    fitted on the dev queries the first time, then loaded from the index folder."""
+    emb = Embeddings(collection, track)
+    hybrid = Hybrid(rankers, emb, p, dev)
+    inference = InferenceNetwork(rankers)
+    sources = Sources(rankers, inference, emb, p)
+    return {"emb": emb, "hybrid": hybrid, "neural": NeuralRanker(hybrid, p, dev), "inference": inference,
+            "belief": BeliefNetwork(rankers, emb, p, dev), "sources": sources,
+            "fusion": WeightedFusion(sources, dev), "rrf": ReciprocalRankFusion(sources)}
+
+
+def track_params(track, params=None):
     p = {**DEFAULTS, **(params or {})}
     if track == "dialogue":                      # field weights are tuned with the narrative, which this track lacks
         p["weights"] = {f: w for f, w in DEFAULTS["weights"].items() if f != "narrative"}
+    return p
+
+
+def build_models(collection, track="all", params=None, with_algebraic=True, dev=None):
+    """dev: the dev queries, needed by the Week 9–13 models, which learn from them. Without it they are left out."""
+    p = track_params(track, params)
     r = Rankers(collection, track)
     fuzzy = Fuzzy(r.index, collection.terms, p["theta"])
     extended = ExtendedBoolean(r, p["p"])
@@ -61,7 +85,29 @@ def build_models(collection, track="all", params=None, with_algebraic=True):
         models.append(Model("GVSM", 7, "algebraic", "ranked", lambda q: gvsm.rank(preprocess(q["text"]))))
         models.append(Model("LSI", 7, "algebraic", "ranked", lambda q: lsi.rank(q["text"])))
         context.update(gvsm=gvsm, lsi=lsi)
+    if dev is not None:
+        m = learned_models(collection, track, p, dev, r)
+        models += [
+            Model("Word embeddings", 9, "neural", "ranked", lambda q: m["emb"].rank(q["text"])),
+            Model("Hybrid BM25+embedding", 9, "neural", "ranked", lambda q: m["hybrid"].rank(q["text"])),
+            Model("Neural ranker", 9, "neural", "ranked", lambda q: m["neural"].rank(q["text"])),
+            Model("Inference network", 10, "probabilistic", "ranked", lambda q: m["inference"].rank(q["boolean"])),
+            Model("Belief network", 10, "probabilistic", "ranked", lambda q: m["belief"].rank(q["text"])),
+            Model("Weighted fusion", 13, "fusion", "ranked", lambda q: m["fusion"].rank(q["text"], q["boolean"])),
+            Model("Reciprocal rank fusion", 13, "fusion", "ranked", lambda q: m["rrf"].rank(q["text"], q["boolean"])),
+        ]
+        context["learned"] = m
     return models, context
+
+
+def learned_report(m):
+    """What the Week 9–13 models learned on the dev queries, for the Tuning page."""
+    return {"embeddings": {**m["emb"].info, "neighbours": {w: [x for x, _ in m["emb"].nearest(w)] for w in
+                                                           ("doctor", "exam", "dog", "car", "birthday", "money")
+                                                           if m["emb"].nearest(w)}},
+            "hybrid_alpha": {"alpha": m["hybrid"].alpha, "sweep": m["hybrid"].sweep},
+            "neural": m["neural"].info, "belief": m["belief"].reliability,
+            "fusion": {"weights": m["fusion"].weights, "top": m["fusion"].best}}
 
 
 def open_collection(size):

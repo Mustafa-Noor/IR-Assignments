@@ -248,10 +248,161 @@ def lsi_flow(world, track, query):
                  rows=[[i + 1, d] for i, d in enumerate(ranked)])], ranked
 
 
+# ---------- Week 9: neural ----------
+
+def shares_word(world, track, query, d):
+    terms = set(preprocess(query))
+    return "yes" if any(term_rows(world.rankers(track).index, [t], d)[t] for t in terms) else "no — matched by meaning"
+
+
+def embeddings_flow(world, track, query):
+    m = world.learned(track)
+    emb = m["emb"]
+    terms = list(dict.fromkeys(preprocess(query)))
+    s = emb.scores(query)
+    ranked = emb.rank(query, depth=5).tolist()
+    info = emb.info
+    return [text_processing(query),
+            step("The network that learned the vectors", MODELS["Word embeddings"]["formula"][0],
+                 f"Skip-gram with 5 noise words per pair, trained on this collection's own turns in {info['seconds']} s. "
+                 f"Loss fell from {info['loss'][0]} to {info['loss'][-1]}.",
+                 columns=["Turns", "Words with a vector", "Training pairs", "Dimensions"],
+                 rows=[[f"{info['turns']:,}", f"{info['words']:,}", f"{info['pairs']:,}", info["dim"]]]),
+            step("Nearest words to each query word", note="Words placed close together in vector space (§2).",
+                 columns=["Query word", "Nearest words (cosine)"],
+                 rows=[[t, ", ".join(f"{w} ({c:.2f})" for w, c in emb.nearest(t)) or "no vector"] for t in terms]),
+            step("Query and documents as vectors", MODELS["Word embeddings"]["formula"][1]),
+            step("Rank by cosine", MODELS["Word embeddings"]["formula"][2],
+                 columns=["Rank", "Document", "cos(q, d)", "Shares a query word?"],
+                 rows=[[i + 1, d, round(float(s[d]), 3), shares_word(world, track, query, d)] for i, d in enumerate(ranked)])], ranked
+
+
+def hybrid_flow(world, track, query):
+    h = world.learned(track)["hybrid"]
+    lexical, semantic, candidates = h.parts(query)
+    ranked = h.rank(query, depth=5).tolist()
+    a = h.alpha
+    sweep = sorted(h.sweep.items(), key=lambda kv: float(kv[0]))
+    return [text_processing(query),
+            step("Two retrievers", note=f"BM25 finds {int((lexical > 0).sum()):,} documents with the words; the embedding "
+                 f"adds its 1,000 nearest. {int(candidates.sum()):,} candidates in all."),
+            step("α chosen on dev queries", MODELS["Hybrid BM25+embedding"]["formula"][1],
+                 f"α = {a}: the share given to the lexical score.", columns=["α"] + [k for k, _ in sweep],
+                 rows=[["dev MAP"] + [round(v, 3) for _, v in sweep]]),
+            step("Combine", MODELS["Hybrid BM25+embedding"]["formula"][0],
+                 columns=["Rank", "Document", "BM25'", "cos'", "Score"],
+                 rows=[[i + 1, d, round(lexical[d], 3), round(semantic[d], 3), round(a * lexical[d] + (1 - a) * semantic[d], 3)]
+                       for i, d in enumerate(ranked)])], ranked
+
+
+def neural_flow(world, track, query):
+    from week9.neural import FEATURES, RERANK, features
+    m = world.learned(track)
+    n = m["neural"]
+    first = n.hybrid.rank(query, RERANK)
+    ranked = n.rank(query, depth=5).tolist()
+    steps = [text_processing(query),
+             step("Candidates", note=f"The hybrid's top {len(first)} documents go to the network.")]
+    if ranked:
+        X = features(n.r, n.emb, n.params, query, ranked)
+        H = n.net.hidden(X)
+        s = n.net.score(X)
+        steps += [step("Features X", MODELS["Neural ranker"]["formula"][0], "Lexical features are scaled by their largest value for this query.",
+                       columns=["Document"] + FEATURES, rows=[[d] + [round(float(v), 3) for v in row] for d, row in zip(ranked, X)]),
+                  step("Hidden layer", MODELS["Neural ranker"]["formula"][1],
+                       f"{H.shape[1]} hidden units; {int((H > 0).sum(axis=1).mean())} are active on average for these documents.",
+                       columns=["Document"] + [f"h{i + 1}" for i in range(min(8, H.shape[1]))],
+                       rows=[[d] + [round(float(v), 2) for v in row[:8]] for d, row in zip(ranked, H)]),
+                  step("Relevance score", MODELS["Neural ranker"]["formula"][2], columns=["Rank", "Document", "s(Q, D)", "Hybrid rank"],
+                       rows=[[i + 1, d, round(float(v), 3), int(np.flatnonzero(first == d)[0]) + 1 if d in first else "—"]
+                             for i, (d, v) in enumerate(zip(ranked, s))])]
+    steps.append(step("How it was trained", MODELS["Neural ranker"]["formula"][3],
+                      f"Pairwise (§4.1) on {n.info['queries']} dev queries: {n.info['pairs']:,} (relevant, non-relevant) pairs. "
+                      f"Loss fell from {n.info['loss'][0]} to {n.info['loss'][-1]}."))
+    return steps, ranked
+
+
+# ---------- Week 10: evidence ----------
+
+def inference_flow(world, track, query):
+    net = world.learned(track)["inference"]
+    q = boolean_query(query)
+    bel, seen = net.scores(q)
+    ranked = net.rank(q, depth=5).tolist()
+    nodes = [n for n in net.tree(q) if isinstance(n, tuple)]
+    steps = [step("Query structure", note=f"{q}  →  operator nodes in order: {show_postfix(normalize_query(q))}"),
+             step("Term nodes", MODELS["Inference network"]["formula"][0], "δ = 0.4 is the belief for a word the document lacks.",
+                  columns=["Query word", "Stems", "df", "nidf"],
+                  rows=[[w, " ".join(s), sum(net.index.df(x) for x in s), round(net.nidf(net.index.df(s[0])), 3) if s else "—"]
+                        for _, w, s in nodes])]
+    if ranked:
+        d = ranked[0]
+        steps.append(step(f"Beliefs for the top document ({d})", columns=["Query word", "bel(t | d)"],
+                          rows=[[w, round(float(np.prod([net.term_belief(x)[d] for x in s])), 3)] for _, w, s in nodes]))
+    steps.append(step("Operator nodes combine them", MODELS["Inference network"]["formula"][1],
+                      f"{int(seen.sum()):,} documents hold at least one query word.", columns=["Rank", "Document", "Belief"],
+                      rows=[[i + 1, d, round(float(bel[d]), 4)] for i, d in enumerate(ranked)]))
+    return steps, ranked
+
+
+def belief_flow(world, track, query):
+    bn = world.learned(track)["belief"]
+    belief, candidates, E = bn.scores(query)
+    ranked = bn.rank(query, depth=5).tolist()
+    return [text_processing(query),
+            step("Evidence nodes and their reliability", MODELS["Belief network"]["formula"][1],
+                 "Each p is learned on dev queries. Reliable evidence counts for more (§4.2).",
+                 columns=["Evidence"] + bn.names, rows=[["p"] + [bn.reliability[n] for n in bn.names]]),
+            step("Evidence for the top documents", note=f"{int(candidates.sum()):,} candidates. Each value is scaled to [0, 1].",
+                 columns=["Document"] + bn.names, rows=[[d] + [round(float(E[i, d]), 2) for i in range(len(bn.names))] for d in ranked]),
+            step("Belief in relevance", MODELS["Belief network"]["formula"][0], columns=["Rank", "Document", "P(R | E)"],
+                 rows=[[i + 1, d, round(float(belief[d]), 4)] for i, d in enumerate(ranked)])], ranked
+
+
+# ---------- Week 13: fusion ----------
+
+def fusion_flow(world, track, query):
+    from week13.fusion import SOURCES
+    f = world.learned(track)["fusion"]
+    q = boolean_query(query)
+    final, candidates, S = f.scores(query, q)
+    ranked = f.rank(query, q, depth=5).tolist()
+    w = [f.weights[n] for n in SOURCES]
+    return [text_processing(query),
+            step("Four sources", note=f"Each model's top 1,000, merged: {int(candidates.sum()):,} candidates. Scores scaled to [0, 1]."),
+            step("Weights chosen on dev queries", MODELS["Weighted fusion"]["formula"][0],
+                 "All 286 splits in steps of 0.1 were tried; these scored the best dev MAP.",
+                 columns=["Weight"] + SOURCES, rows=[["value"] + w] + [[f"next best ({b['MAP']})"] + [b["weights"][n] for n in SOURCES]
+                                                                         for b in f.best[1:3]]),
+            step("Fuse", MODELS["Weighted fusion"]["formula"][1], columns=["Rank", "Document"] + SOURCES + ["FinalScore"],
+                 rows=[[i + 1, d] + [round(float(S[j, d]), 3) for j in range(len(SOURCES))] + [round(float(final[d]), 3)]
+                       for i, d in enumerate(ranked)])], ranked
+
+
+def rrf_flow(world, track, query):
+    from week13.fusion import RRF_K, SOURCES
+    rrf = world.learned(track)["rrf"]
+    q = boolean_query(query)
+    score, candidates, lists = rrf.scores(query, q)
+    ranked = rrf.rank(query, q, depth=5).tolist()
+    position = {n: {int(d): i + 1 for i, d in enumerate(ids.tolist())} for n, ids in lists.items()}
+    return [text_processing(query),
+            step("Each source ranks on its own", columns=["Source", "Documents ranked", "Top document"],
+                 rows=[[n, f"{len(lists[n]):,}", int(lists[n][0]) if len(lists[n]) else "—"] for n in SOURCES]),
+            step("Add up reciprocal ranks", MODELS["Reciprocal rank fusion"]["formula"][0],
+                 f"k = {RRF_K}. A document missing from a list gets nothing from it.",
+                 columns=["Rank", "Document"] + [f"rank in {n}" for n in SOURCES] + ["RRF"],
+                 rows=[[i + 1, d] + [position[n].get(d, "—") for n in SOURCES] + [round(float(score[d]), 4)]
+                       for i, d in enumerate(ranked)])], ranked
+
+
 FLOWS = {
     "Term overlap": overlap_flow, "TF-IDF sum": tfidf_flow, "Boolean": boolean_flow, "VSM cosine": vsm_flow,
     "BIM": bim_flow, "BM25": bm25_flow, "Field BM25": field_flow,
     "Overlapped lists": lambda w, t, q: lists_flow(w, t, q, True), "Non-overlapped lists": lambda w, t, q: lists_flow(w, t, q, False),
     "Proximal nodes": proximal_flow, "Fuzzy (AND)": lambda w, t, q: fuzzy_flow(w, t, q, False),
     "Fuzzy (OR)": lambda w, t, q: fuzzy_flow(w, t, q, True), "Extended Boolean": extended_flow, "GVSM": gvsm_flow, "LSI": lsi_flow,
+    "Word embeddings": embeddings_flow, "Hybrid BM25+embedding": hybrid_flow, "Neural ranker": neural_flow,
+    "Inference network": inference_flow, "Belief network": belief_flow,
+    "Weighted fusion": fusion_flow, "Reciprocal rank fusion": rrf_flow,
 }

@@ -7,7 +7,11 @@ Relevance:  a dialogue is relevant to an event's query if it was generated from 
 Rows of "retrieve nothing" are included on purpose. With millions of documents almost everything is
 correctly not retrieved, so accuracy is near 1 for any system, even one that returns nothing.
 
-Outputs (combined/results/<size>/): summary_<track>.csv, per_query_<track>.csv, sweeps.json, classify.json
+The Week 9–13 models learn from the dev queries of the collection being scored (embeddings from its text;
+α, network weights, reliabilities and fusion weights from the dev events), never from the test queries.
+
+Outputs (combined/results/<size>/): summary_<track>.csv, per_query_<track>.csv, sweeps.json, classify.json,
+learned_<track>.json (what the Week 9–13 models learned)
 """
 import csv
 import ctypes
@@ -22,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from combined.catalog import EDGES, build_models, open_collection
+from combined.catalog import EDGES, build_models, learned_report, open_collection
 from combined.collection import event_text
 from combined.fast.classify import cluster_relations, naive_bayes_relations
 from combined.fast.rankers import Rankers
@@ -131,9 +135,11 @@ def score_model(model, queries, gaps, N, context):
     return mean, per_query
 
 
-def evaluate_track(collection, track, queries, params, out):
-    """Each model is saved as it finishes, so a stopped run continues where it left off."""
-    models, context = build_models(collection, track, params)
+def evaluate_track(collection, track, queries, params, out, dev):
+    """Each model is saved as it finishes, so a stopped run continues where it left off.
+    dev: queries the Week 9–13 models learn from; they never see the test queries scored here."""
+    models, context = build_models(collection, track, params, dev=dev)
+    (out / f"learned_{track}.json").write_text(json.dumps(learned_report(context["learned"]), indent=1))
     index = context["rankers"].index
     N = context["rankers"].N
     parts = out / "parts"
@@ -228,7 +234,7 @@ def main():
     print("Parameters:", params, flush=True)
     for track in ("all", "dialogue"):
         print(f"[{track}]", flush=True)
-        evaluate_track(collection, track, test, params, out)
+        evaluate_track(collection, track, test, params, out, dev)
     classify = {"naive_bayes": naive_bayes_relations(collection), "kmeans": cluster_relations(collection, params["k"])}
     (out / "classify.json").write_text(json.dumps(classify, indent=2))
     print("Naive Bayes accuracy", round(classify["naive_bayes"]["accuracy"], 4),

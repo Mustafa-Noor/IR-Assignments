@@ -11,6 +11,10 @@ from week3.boolean import BooleanModel
 from week3.vsm import VectorSpaceModel
 from week4.probabilistic import BIM, sigmoid
 from week7.gvsm import correlation_matrix, exact_similarity
+from week9.neural import MLP, linear_score
+from week10.belief import noisy_or
+from week10.inference import and_node, not_node, or_node
+from week13.fusion import simplex, weighted_sum
 
 
 # ---------- Week 4 ----------
@@ -114,6 +118,55 @@ def test_week7_gvsm_finds_related_words_vsm_misses():
     q, d = [1, 0, 0], [0, 1, 0]
     assert exact_similarity(q, d, np.eye(3)) == 0
     assert exact_similarity(q, d, G) > 0.9
+
+
+# ---------- Week 9: neural IR ----------
+
+def test_week9_notes_3_3_computed_example():
+    assert linear_score([0.7, 0.9], [0.4, 0.6], 0.1) == pytest.approx(0.92)
+
+
+def test_week9_pairwise_training_learns_to_put_relevant_first():
+    rng = np.random.default_rng(0)
+    X = rng.random((200, 3))
+    relevant = X[:, 0] + 0.5 * X[:, 2] > 0.9                    # a hidden rule the network must discover
+    pairs = np.array([(p, n) for p in np.flatnonzero(relevant)[:40] for n in np.flatnonzero(~relevant)[:40]])
+    net = MLP(3, hidden=8)
+    curve = net.train_pairwise(X, pairs, epochs=300, lr=0.05)
+    s = net.score(X)
+    assert curve[-1] < curve[0]
+    assert (s[pairs[:, 0]] > s[pairs[:, 1]]).mean() > 0.95
+
+
+# ---------- Week 10: inference and belief networks ----------
+
+def test_week10_notes_3_weighted_evidence():
+    assert weighted_sum([0.9, 0.7, 0.8], [0.4, 0.4, 0.2]) == pytest.approx(0.80)
+
+
+def test_week10_inference_network_operators():
+    ai, retrieval, image = np.array([0.9]), np.array([0.8]), np.array([0.7])
+    need = and_node([and_node([ai, retrieval]), not_node(image)])      # AI retrieval NOT image processing
+    assert need[0] == pytest.approx(0.9 * 0.8 * 0.3)
+    assert or_node([ai, retrieval])[0] == pytest.approx(1 - 0.1 * 0.2)
+
+
+def test_week10_reliable_evidence_gives_stronger_belief():
+    strong, weak = noisy_or([[1.0], [0.0]], [0.9, 0.2]), noisy_or([[0.0], [1.0]], [0.9, 0.2])
+    assert strong[0] > weak[0]
+    assert noisy_or([[0.0], [0.0]], [0.9, 0.2])[0] == 0.0             # no evidence, no belief
+
+
+# ---------- Week 13: fusion ----------
+
+def test_week13_notes_3_1_computed_example():
+    assert weighted_sum([0.8, 0.9, 0.6, 0.7], [0.35, 0.40, 0.10, 0.15]) == pytest.approx(0.805)
+
+
+def test_week13_fusion_weights_add_up_to_one():
+    splits = simplex()
+    assert len(splits) == 286
+    assert all(sum(w) == pytest.approx(1.0) for w in splits)
 
 
 # ---------- metrics ----------

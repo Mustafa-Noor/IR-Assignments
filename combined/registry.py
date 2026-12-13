@@ -1,9 +1,54 @@
 """What the app shows about each model: its idea, formula, slides, and where the code lives.
 
-family follows the taxonomy of the Week 2 slides. source lists (file, function or class) pairs; the app
-reads those definitions from the real files, so the Math & code page cannot drift from the code.
+family follows the taxonomy of the Week 2 slides, extended by the Week 9 and 13 notes. The Week 10 notes call
+their models probabilistic extensions, so they join the probabilistic family. source lists
+(file, function or class) pairs; the app reads those definitions from the real files, so the Math & code page
+cannot drift from the code.
+
+For the Map page: uses names the models each one is built from, and needs lists which of the Week 12 notes'
+needs (§6, Model Selection Strategy) the model serves.
 """
-FAMILIES = ["foundations", "classical", "probabilistic", "structured", "set-theoretic", "algebraic"]
+FAMILIES = ["foundations", "classical", "probabilistic", "structured", "set-theoretic", "algebraic", "neural", "fusion"]
+
+# Week 12 notes §6: "models should be chosen according to the actual task". The first five rows are the notes'
+# table; the last three are what Weeks 4, 9 and 13 add. "Generated answer" is left out: see combined/ANALYSIS.md.
+NEEDS = {
+    "Exact rules": "Boolean",
+    "Ranked keyword search": "VSM/BM25",
+    "Partial relevance": "Fuzzy",
+    "Semantic search": "Embeddings/LSI/Neural",
+    "Uncertainty": "Probabilistic/Belief network",
+    "Document structure": "Structured models (Week 4)",
+    "Learns from data": "Neural ranking (Week 9)",
+    "Combines models": "Fusion (Week 13)",
+}
+
+LINEAGE = {   # model: (uses, needs)
+    "Term overlap": ([], ["Ranked keyword search"]),
+    "TF-IDF sum": (["Term overlap"], ["Ranked keyword search"]),
+    "Boolean": ([], ["Exact rules"]),
+    "VSM cosine": (["TF-IDF sum"], ["Ranked keyword search"]),
+    "BIM": ([], ["Ranked keyword search", "Uncertainty"]),
+    "BM25": (["BIM"], ["Ranked keyword search", "Uncertainty"]),
+    "Field BM25": (["BM25"], ["Ranked keyword search", "Document structure"]),
+    "Overlapped lists": (["Boolean"], ["Document structure", "Exact rules"]),
+    "Non-overlapped lists": (["Overlapped lists"], ["Document structure"]),
+    "Proximal nodes": (["Field BM25"], ["Document structure"]),
+    "Fuzzy (AND)": (["Boolean"], ["Partial relevance", "Exact rules"]),
+    "Fuzzy (OR)": (["Fuzzy (AND)"], ["Partial relevance"]),
+    "Extended Boolean": (["Boolean"], ["Exact rules", "Partial relevance"]),
+    "GVSM": (["VSM cosine"], ["Semantic search"]),
+    "LSI": (["VSM cosine"], ["Semantic search", "Learns from data"]),
+    "Word embeddings": (["LSI"], ["Semantic search", "Learns from data"]),
+    "Hybrid BM25+embedding": (["BM25", "Word embeddings"], ["Ranked keyword search", "Semantic search", "Combines models"]),
+    "Neural ranker": (["Hybrid BM25+embedding", "Field BM25", "TF-IDF sum", "Term overlap"],
+                      ["Learns from data", "Semantic search", "Combines models"]),
+    "Inference network": (["Boolean", "BM25"], ["Uncertainty", "Exact rules", "Partial relevance"]),
+    "Belief network": (["Field BM25", "Word embeddings", "Term overlap"],
+                       ["Uncertainty", "Document structure", "Combines models", "Learns from data"]),
+    "Weighted fusion": (["BM25", "Field BM25", "Inference network", "Word embeddings"], ["Combines models", "Learns from data"]),
+    "Reciprocal rank fusion": (["BM25", "Field BM25", "Inference network", "Word embeddings"], ["Combines models"]),
+}
 
 MODELS = {
     "Term overlap": {
@@ -110,7 +155,64 @@ MODELS = {
         "formula": [r"A \approx U_k \Sigma_k V_k^T", r"\hat{q} = U_k^T q", r"score(q,d) = \cos(\hat{q},\hat{d})"],
         "source": [("week7/lsi.py", "truncated_svd"), ("week7/lsi.py", "LSI"), ("week7/lsi.py", "term_document_matrix")],
     },
+    "Word embeddings": {
+        "week": 9, "family": "neural", "slides": "Week 9 notes, §1.2, §2–3",
+        "idea": "A neural network learns a vector per word from this collection; texts match by meaning, not shared words.",
+        "formula": [r"\mathcal{L} = -\log\sigma(v_w \cdot u_c) - \sum_{n=1}^{5}\log\sigma(-v_w \cdot u_n)",
+                    r"\vec{q} = \sum_{t \in q} idf(t)\, v_t, \quad \vec{d} = \sum_{t \in d} (1+\log tf)\, idf(t)\, v_t",
+                    r"score(q,d) = \cos(\vec{q},\vec{d})"],
+        "source": [("week9/embeddings.py", "skipgram"), ("week9/embeddings.py", "training_pairs"),
+                   ("week9/embeddings.py", "Embeddings.vector"), ("week9/embeddings.py", "Embeddings.fit")],
+    },
+    "Hybrid BM25+embedding": {
+        "week": 9, "family": "neural", "slides": "Week 9 notes, §1.2 and §6 (the Week 9 task)",
+        "idea": "Combine a lexical score and a semantic score, so exact words and related meanings both count.",
+        "formula": [r"score(q,d) = \alpha \cdot BM25'(q,d) + (1-\alpha)\cdot \cos'(q,d)",
+                    r"x' = \frac{x - \min}{\max - \min} \text{ over the candidates}, \quad \alpha \text{ tuned on dev queries}"],
+        "source": [("week9/neural.py", "Hybrid"), ("week9/neural.py", "minmax")],
+    },
+    "Neural ranker": {
+        "week": 9, "family": "neural", "slides": "Week 9 notes, §3.1–3.3, §4–4.1",
+        "idea": "A small network turns six query-document features into a relevance score, trained pairwise on dev queries.",
+        "formula": [r"X = (\text{overlap},\ \text{TF-IDF},\ BM25,\ \text{field }BM25,\ \cos,\ |d|/avgdl)",
+                    r"H = \mathrm{ReLU}(W_1 X + b_1)", r"s(Q,D) = W_2 H + b_2",
+                    r"\mathcal{L} = \log\left(1 + e^{-(s_p - s_n)}\right) \text{ for relevant } p, \text{ non-relevant } n"],
+        "source": [("week9/neural.py", "features"), ("week9/neural.py", "MLP"), ("week9/neural.py", "linear_score"),
+                   ("week9/neural.py", "NeuralRanker")],
+    },
+    "Inference network": {
+        "week": 10, "family": "probabilistic", "slides": "Week 10 notes, §1.1, §2–2.1",
+        "idea": "Belief flows from a document through term nodes and the query's AND/OR/NOT nodes to the information need.",
+        "formula": [r"bel(t|d) = 0.4 + 0.6 \cdot \frac{tf}{tf + 0.5 + 1.5\,|d|/avgdl} \cdot \frac{\log\frac{N+0.5}{df}}{\log(N+1)}",
+                    r"bel_{AND} = \prod_i bel_i, \quad bel_{OR} = 1 - \prod_i (1 - bel_i), \quad bel_{NOT} = 1 - bel"],
+        "source": [("week10/inference.py", "InferenceNetwork"), ("week10/inference.py", "and_node"),
+                   ("week10/inference.py", "or_node"), ("week10/inference.py", "not_node")],
+    },
+    "Belief network": {
+        "week": 10, "family": "probabilistic", "slides": "Week 10 notes, §3, §4–4.2 and §7 (the Week 10 task)",
+        "idea": "Six evidence nodes point to relevance; more reliable evidence raises the belief more.",
+        "formula": [r"P(R \mid E_1,\dots,E_n) = 1 - \prod_{i}\left(1 - p_i E_i\right)",
+                    r"p_i = \text{precision@10 of evidence } i \text{ alone, on dev queries}"],
+        "source": [("week10/belief.py", "BeliefNetwork"), ("week10/belief.py", "noisy_or")],
+    },
+    "Weighted fusion": {
+        "week": 13, "family": "fusion", "slides": "Week 13 notes, §1, §3–3.1",
+        "idea": "Four models from four weeks score each document; a weighted sum decides.",
+        "formula": [r"FinalScore = \alpha B + \beta F + \gamma I + \delta S, \quad \alpha+\beta+\gamma+\delta = 1",
+                    r"B = BM25,\ F = \text{Field }BM25,\ I = \text{Inference net},\ S = \text{Embeddings}"],
+        "source": [("week13/fusion.py", "WeightedFusion"), ("week13/fusion.py", "Sources"), ("week13/fusion.py", "simplex"),
+                   ("week13/fusion.py", "weighted_sum")],
+    },
+    "Reciprocal rank fusion": {
+        "week": 13, "family": "fusion", "slides": "Week 13 notes, §3.2",
+        "idea": "The same four models, fused by rank position alone, with nothing to tune.",
+        "formula": [r"RRF(d) = \sum_{m} \frac{1}{60 + rank_m(d)}"],
+        "source": [("week13/fusion.py", "ReciprocalRankFusion")],
+    },
 }
+
+for _name, (_uses, _needs) in LINEAGE.items():
+    MODELS[_name].update(uses=_uses, needs=_needs)
 
 OTHERS = {
     "Filtering": {

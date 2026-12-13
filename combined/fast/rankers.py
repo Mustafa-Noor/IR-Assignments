@@ -57,13 +57,16 @@ class Rankers:
 
     def weighted_sum(self, query, depth=DEPTH):
         """R(q, d) = Σ_t tf · log10(N/df), counting a repeated query term each time, as in Week 2."""
+        return top(*self.weighted_sum_scores(query), depth)
+
+    def weighted_sum_scores(self, query):
         score, hit = self._zeros()
         for t in preprocess(query):
             docs, tfs = self.index.postings(t)
             if len(docs):
                 score[docs] += tfs * math.log10(self.N / len(docs))
                 hit[docs] = True
-        return top(score, hit, depth)
+        return score, hit
 
     # ---------- Week 3 ----------
 
@@ -152,22 +155,38 @@ class Rankers:
     def bm25_idf(self, df):
         return math.log(1 + (self.N - df + 0.5) / (df + 0.5))
 
-    def bm25(self, query, k1=1.2, b=0.75, depth=DEPTH):
-        """Σ_t IDF(t) · tf·(k1 + 1) / (tf + k1·(1 − b + b·|d|/avgdl))."""
+    def bm25_scores(self, query, k1=1.2, b=0.75, index=None):
+        """BM25 for every document, as (scores, hit). index: score one field alone (Weeks 9–13 use this)."""
+        idx = index or self.index
         score, hit = self._zeros()
-        norm = 1 - b + b * self.index.doc_len / self.index.avg_len
+        norm = 1 - b + b * idx.doc_len / (idx.avg_len or 1)
         for t in preprocess(query):
-            docs, tfs = self.index.postings(t)
+            docs, tfs = idx.postings(t)
             if len(docs):
                 tf = tfs.astype(np.float64)
-                score[docs] += self.bm25_idf(len(docs)) * tf * (k1 + 1) / (tf + k1 * norm[docs])
+                score[docs] += self.bm25_idf(self.index.df(t)) * tf * (k1 + 1) / (tf + k1 * norm[docs])
                 hit[docs] = True
-        return top(score, hit, depth)
+        return score, hit
+
+    def bm25(self, query, k1=1.2, b=0.75, depth=DEPTH):
+        """Σ_t IDF(t) · tf·(k1 + 1) / (tf + k1·(1 − b + b·|d|/avgdl))."""
+        return top(*self.bm25_scores(query, k1, b), depth)
+
+    def coverage(self, query):
+        """Share of the distinct query terms each document contains."""
+        terms = unique_terms(query)
+        count = np.zeros(self.index.N)
+        for t in terms:
+            count[self.index.postings(t)[0]] += 1
+        return count / max(len(terms), 1)
 
     # ---------- Week 4: structured ----------
 
     def field_bm25(self, query, weights, k1=1.2, b=0.75, depth=DEPTH):
         """ptf = Σ_f w_f · tf_f / B_f, then saturated once: IDF · ptf·(k1 + 1) / (ptf + k1)."""
+        return top(*self.field_bm25_scores(query, weights, k1, b), depth)
+
+    def field_bm25_scores(self, query, weights, k1=1.2, b=0.75):
         score, hit = self._zeros()
         for t in set(preprocess(query)):
             ptf = np.zeros(self.index.N)
@@ -184,7 +203,7 @@ class Rankers:
                 idf = self.bm25_idf(self.index.df(t))
                 score[found] += idf * ptf[found] * (k1 + 1) / (ptf[found] + k1)
                 hit[found] = True
-        return top(score, hit, depth)
+        return score, hit
 
     def _dialogue_regions(self):
         if "regions" not in self._norms:
