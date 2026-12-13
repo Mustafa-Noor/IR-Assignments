@@ -1,0 +1,438 @@
+\documentclass[a4paper, 12pt, oneside]{uet_thesis}
+\renewcommand\thesection{\arabic{section}}
+\graphicspath{{Figures/}}
+
+\usepackage[square, numbers, comma, sort&compress]{natbib}
+\usepackage{verbatim}
+\usepackage{url}
+\usepackage[final]{pdfpages}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{multirow}
+\usepackage{indentfirst}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage[normalem]{ulem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=black,
+    citecolor=black
+}
+
+\usepackage[compact]{titlesec}
+\titlespacing{\section}{0pt}{*1}{*0}
+\titlespacing{\subsection}{0pt}{*1}{*0}
+\titlespacing{\subsubsection}{0pt}{*1}{*0}
+
+\setlength{\parskip}{4pt}
+
+% ---------------------------------------------------------------
+\begin{document}
+\frontmatter
+
+% A long title makes the cover too tall, so the class pushes it to page 2 and leaves page 1 blank.
+% The subtitle is set smaller to keep the cover on one page.
+\title{\texorpdfstring{Qadam A Qadam\\[4pt]{\large A Bilingual AI Role-Play Partner for Social-Skills Practice
+in Schizophrenia Rehabilitation (IR Module)}}{Qadam A Qadam -- A Bilingual AI Role-Play Partner for Social-Skills
+Practice in Schizophrenia Rehabilitation (IR Module)}}
+
+\session{2023--2027}
+
+\advisor{
+Dr. Khaldoon Khurshid
+}
+
+\authors{
+Mustafa Noor ~~~ 2023-CS-17 \\
+Umer Saqi ~~~ 2023-CS-02 \\
+Sumaira Hafeez ~~~ 2023-CS-01
+}
+
+\addresses{
+\deptname \\
+\univname
+}
+
+\date{\today}
+
+\subject{Information Retrieval -- Comparison of IR Models (Weeks 1--7)}
+
+\keywords{
+Information Retrieval,
+Model Comparison,
+BM25,
+Latent Semantic Indexing,
+Fuzzy Retrieval
+}
+
+\maketitle
+
+% ---------------------------------------------------------------
+\mainmatter
+\setstretch{1.3}
+
+\fancyhead{}
+\fancyfoot{}
+\lhead{\emph{Qadam -- IR Module}}
+\rhead{\thepage}
+\pagestyle{fancy}
+
+% ===============================================================
+\section{Purpose of the Comparison}
+
+Qadam lets a person in schizophrenia rehabilitation practise everyday conversations with an AI role-play partner. Its
+IR module must decide \emph{which practice conversations to show first} for what the user or clinician asks for.
+Every week of the course introduced a different way to do this, so the question for this module is:
+\textbf{which retrieval model should Qadam use, and why?}
+
+To answer it fairly, we put \textbf{all 15 retrieval models from Weeks 1--7} into one system and ran them on the same
+2,000 queries over the same collection: SODA \citep{kim2023soda}, \textbf{1,486,896 real social dialogues} built from
+everyday events such as ``helps a friend move'' or ``apologises to a neighbour''.
+
+% ===============================================================
+\section{How the Comparison Was Made}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={rectangle, rounded corners, draw, thick, minimum width=2.6cm, minimum height=1.25cm,
+                align=center, font=\small, fill=white},
+    hub/.style={box, fill=gray!12, font=\small\bfseries},
+    flow/.style={-{Stealth[length=2.4mm]}, thick}
+]
+    \node[box] (d) {SODA\\1,486,896\\dialogues};
+    \node[box, right=0.6cm of d] (p) {Text processing\\tokens, stop-words,\\Porter stems};
+    \node[hub, right=0.6cm of p] (i) {One shared\\inverted index\\(4 fields + turns)};
+    \node[hub, right=0.6cm of i] (m) {15 retrieval\\models};
+    \node[box, right=0.6cm of m] (e) {Same 2,000 queries,\\same answer key};
+    \node[box, below=0.9cm of e] (r) {Precision, recall, F1,\\accuracy, MAP, nDCG, speed};
+    \draw[flow] (d) -- (p);
+    \draw[flow] (p) -- (i);
+    \draw[flow] (i) -- (m);
+    \draw[flow] (m) -- (e);
+    \draw[flow] (e) -- (r);
+\end{tikzpicture}%
+}
+\caption{Every model reads the same index and is scored on the same queries and answer key.}
+\label{fig:pipeline}
+\end{figure}
+
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+    \item \textbf{Queries.} 2,000 test queries, each an everyday event such as ``helps children with homework''. A
+          separate set of 500 dev queries was used to tune $k_1$, $b$, $\lambda$, field weights and LSI's $k$; test queries
+          were never used for tuning.
+    \item \textbf{Answer key.} A dialogue is relevant if SODA generated it from the same event as the query (about 11
+          per query). The fields that would give the answer away are not indexed.
+    \item \textbf{Two tracks.} \emph{Dialogue + narrative} (the full text), and the harder \emph{Dialogue only}, where
+          SODA's narrative summary is removed.
+    \item \textbf{Metrics.} Computed on the top 10 results of every query, then averaged:
+\end{itemize}
+\vspace{-6pt}
+\begin{gather*}
+P=\frac{TP}{TP+FP},\qquad R=\frac{TP}{TP+FN},\qquad F_1=\frac{2PR}{P+R},\\
+\text{Accuracy}=\frac{TP+TN}{N},\qquad AP=\frac{1}{|Rel|}\sum_{k} P@k\cdot rel_k
+\end{gather*}
+MAP is the mean of AP over queries, and nDCG@10 rewards relevant results near the top.
+
+% ===============================================================
+\section{The Models Compared}
+
+$tf$ is term frequency, $df$ document frequency and $N$ the number of dialogues. All models are our own code; the app's
+\emph{Math \& code} page shows each formula beside the function that runs it.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.8cm}c>{\raggedright\arraybackslash}p{10.0cm}}
+\toprule
+\textbf{Model} & \textbf{Week} & \textbf{Scoring} \\
+\midrule
+Term overlap & 1 & rank by $|q \cap d|$, then $\sum tf$ \\
+TF-IDF sum & 2 & $R(q,d)=\sum_{t\in q} tf_{t,d}\,\log_{10}\frac{N}{df_t}$ \\
+Boolean & 3 & $Rel(D,Q)\in\{0,1\}$ by AND, OR, NOT set operations \\
+VSM cosine & 3 & $\cos(q,d)=\frac{q\cdot d}{\|q\|\,\|d\|}$ with TF-IDF weights \\
+BIM & 4 & $w_t=\log\frac{(r+0.5)(N-df-R+r+0.5)}{(R-r+0.5)(df-r+0.5)}$ \\
+BM25 & 4 & $\sum_t IDF_t\,\frac{tf\,(k_1+1)}{tf+k_1\left(1-b+b\frac{|d|}{avgdl}\right)}$,\;
+           $IDF_t=\log\!\left(1+\frac{N-df+0.5}{df+0.5}\right)$ \\
+Field BM25 & 4 & $\tilde{tf}=\sum_f w_f\,\frac{tf_f}{1-b+b\,|f|/avg_f}$, then saturated once \\
+Overlapped lists & 4 & regions $=\bigcap_{t\in q} L_t$ (all words in one turn) \\
+Non-overlapped lists & 4 & regions $=\bigcup_{t\in q} L_t$, ranked by query-term coverage \\
+Proximal nodes & 4 & $\sum_t \max\!\left(s(t,n),\ \lambda\max_{m\in N(n)} s(t,m)\right)$ \\
+Fuzzy (AND, OR) & 6 & $\mu_t(d)=\max_{v} sim(t,v)\cdot trap(tf_{v,d})$;\; AND $=\min$, OR $=\max$, NOT $=1-\mu$ \\
+Extended Boolean & 6 & set logic keeps documents, then $AND_p=1-\left(\frac{(1-w_a)^p+(1-w_b)^p}{2}\right)^{1/p}$ \\
+GVSM & 7 & $\vec d_j=\sum_i w_{ij}\,\vec g_i$,\; $sim=\frac{q^TGd}{\sqrt{q^TGq}\sqrt{d^TGd}}$ \\
+LSI & 7 & $A\approx U_k\Sigma_kV_k^T$,\; $\hat q=U_k^Tq$,\; $score=\cos(\hat q,\hat d)$, $k=800$ \\
+\bottomrule
+\end{tabular}
+\caption{The 15 retrieval models (Fuzzy AND and Fuzzy OR count separately).}
+\label{tab:models}
+\end{table}
+
+% ===============================================================
+\section{Overall Comparison}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{lcrrrrrrr}
+\toprule
+ & & \multicolumn{5}{c}{\textbf{Dialogue + narrative}} & \multicolumn{2}{c}{\textbf{Dialogue only}} \\
+\cmidrule(lr){3-7}\cmidrule(lr){8-9}
+\textbf{Model} & \textbf{Wk} & \textbf{P@10} & \textbf{R@10} & \textbf{F1@10} & \textbf{MAP} & \textbf{nDCG} & \textbf{F1@10} & \textbf{MAP} \\
+\midrule
+        Field BM25 & 4 & \textbf{0.233} & \textbf{0.229} & \textbf{0.223} & \textbf{0.220} & \textbf{0.292} & 0.043 & 0.037 \\
+        Proximal nodes & 4 & 0.186 & 0.184 & 0.179 & 0.176 & 0.230 & 0.041 & 0.034 \\
+        Overlapped lists & 4 & 0.207 & 0.149 & 0.162 & 0.136 & 0.182 & 0.036 & 0.022 \\
+        BM25 & 4 & 0.153 & 0.154 & 0.148 & 0.145 & 0.189 & \textbf{0.045} & \textbf{0.039} \\
+        Extended Boolean & 6 & 0.157 & 0.129 & 0.134 & 0.115 & 0.157 & 0.035 & 0.023 \\
+        Term overlap & 1 & 0.126 & 0.127 & 0.122 & 0.117 & 0.152 & 0.033 & 0.026 \\
+        Boolean & 3 & 0.121 & 0.094 & 0.100 & -- & -- & 0.028 & -- \\
+        Fuzzy (AND) & 6 & 0.106 & 0.097 & 0.097 & 0.087 & 0.117 & 0.026 & 0.018 \\
+        BIM & 4 & 0.097 & 0.099 & 0.095 & 0.097 & 0.112 & 0.029 & 0.025 \\
+        Non-overlapped lists & 4 & 0.091 & 0.094 & 0.089 & 0.087 & 0.106 & 0.028 & 0.022 \\
+        VSM cosine & 3 & 0.072 & 0.073 & 0.069 & 0.065 & 0.094 & 0.030 & 0.025 \\
+        GVSM & 7 & 0.070 & 0.071 & 0.068 & 0.062 & 0.091 & 0.028 & 0.024 \\
+        Fuzzy (OR) & 6 & 0.069 & 0.068 & 0.066 & 0.056 & 0.090 & 0.017 & 0.012 \\
+        LSI & 7 & 0.030 & 0.029 & 0.028 & 0.023 & 0.037 & 0.006 & 0.004 \\
+        TF-IDF sum & 2 & 0.027 & 0.027 & 0.026 & 0.024 & 0.032 & 0.011 & 0.009 \\
+\bottomrule
+\end{tabular}
+\caption{All 15 models on all 1,486,896 dialogues, averaged over 2,000 test queries and sorted by F1@10. The best value in
+each column is in bold. Boolean returns an unranked set, so it has no MAP or nDCG.}
+\label{tab:overall}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    xbar, width=0.8\textwidth, height=13.5cm,
+    bar width=5pt, xmin=0, enlarge y limits=0.04,
+    xlabel={F1@10},
+    symbolic y coords={{TF-IDF sum},{LSI},{Fuzzy (OR)},{GVSM},{VSM cosine},{Non-overlapped lists},{BIM},{Fuzzy (AND)},{Boolean},{Term overlap},{Extended Boolean},{BM25},{Overlapped lists},{Proximal nodes},{Field BM25}},
+    ytick=data, yticklabel style={font=\small},
+    xticklabel style={font=\small, /pgf/number format/fixed},
+    axis x line*=bottom, axis y line*=left,
+    legend style={at={(0.97,0.03)}, anchor=south east, font=\small},
+    reverse legend
+]
+\addplot[fill=gray!35, draw=gray!70] coordinates {(0.011,{TF-IDF sum}) (0.006,{LSI}) (0.017,{Fuzzy (OR)}) (0.028,{GVSM}) (0.030,{VSM cosine}) (0.028,{Non-overlapped lists}) (0.029,{BIM}) (0.026,{Fuzzy (AND)}) (0.028,{Boolean}) (0.033,{Term overlap}) (0.035,{Extended Boolean}) (0.045,{BM25}) (0.036,{Overlapped lists}) (0.041,{Proximal nodes}) (0.043,{Field BM25})};
+\addplot[fill=black!75, draw=black] coordinates {(0.026,{TF-IDF sum}) (0.028,{LSI}) (0.066,{Fuzzy (OR)}) (0.068,{GVSM}) (0.069,{VSM cosine}) (0.089,{Non-overlapped lists}) (0.095,{BIM}) (0.097,{Fuzzy (AND)}) (0.100,{Boolean}) (0.122,{Term overlap}) (0.134,{Extended Boolean}) (0.148,{BM25}) (0.162,{Overlapped lists}) (0.179,{Proximal nodes}) (0.223,{Field BM25})};
+\legend{Dialogue only, Dialogue + narrative}
+\end{axis}
+\end{tikzpicture}
+\caption{F1@10 of every model on both tracks. Every score falls without the narrative.}
+\label{fig:f1}
+\end{figure}
+
+\paragraph{Accuracy cannot tell the models apart.} Every model's accuracy is about 0.99999. A system that retrieves
+\emph{nothing} scores 0.999993, higher than all 15 models, because almost all of the 1.49 million
+dialogues are correctly left out. Precision, recall and F1 are the measures that separate them.
+
+% ===============================================================
+\section{Head-to-Head Comparisons}
+
+Table~\ref{tab:h2h} sets the models side by side in the pairs the course contrasted. \emph{Gap recall} is the share of
+relevant dialogues found in the top 1,000 that share \textbf{no} word with the query.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{lrrrrr}
+\toprule
+ & \multicolumn{2}{c}{\textbf{Dialogue + narrative}} & \textbf{Dialogue only} & & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-4}
+\textbf{Comparison} & \textbf{F1@10} & \textbf{nDCG} & \textbf{F1@10} & \textbf{Gap recall} & \textbf{ms/query} \\
+\midrule
+\multicolumn{6}{l}{\emph{Weighting: does repetition help?}} \\
+\quad Term overlap & 0.122 & 0.152 & 0.033 & 0.000 & 27 \\
+\quad TF-IDF sum & 0.026 & 0.032 & 0.011 & 0.000 & 13 \\
+\quad BM25 & \textbf{0.148} & 0.189 & \textbf{0.045} & 0.000 & 22 \\
+\addlinespace
+\multicolumn{6}{l}{\emph{Probabilistic: presence only, or frequency and length?}} \\
+\quad BIM & 0.095 & 0.112 & 0.029 & 0.000 & 12 \\
+\quad BM25 & \textbf{0.148} & 0.189 & \textbf{0.045} & 0.000 & 22 \\
+\addlinespace
+\multicolumn{6}{l}{\emph{Vector space: exact terms or related terms?}} \\
+\quad VSM cosine & \textbf{0.069} & 0.094 & \textbf{0.030} & 0.000 & 25 \\
+\quad GVSM & 0.068 & 0.091 & 0.028 & 0.006 & 197 \\
+\quad LSI & 0.028 & 0.037 & 0.006 & 0.006 & 42 \\
+\addlinespace
+\multicolumn{6}{l}{\emph{Set logic: exact, extended or fuzzy?}} \\
+\quad Boolean & 0.100 & -- & 0.028 & 0.000 & 4 \\
+\quad Extended Boolean & \textbf{0.134} & 0.157 & \textbf{0.035} & 0.000 & 47 \\
+\quad Fuzzy (AND) & 0.097 & 0.117 & 0.026 & 0.003 & 29 \\
+\quad Fuzzy (OR) & 0.066 & 0.090 & 0.017 & 0.002 & 46 \\
+\addlinespace
+\multicolumn{6}{l}{\emph{Structure: whole text, fields, nodes or regions?}} \\
+\quad BM25 & 0.148 & 0.189 & \textbf{0.045} & 0.000 & 22 \\
+\quad Field BM25 & \textbf{0.223} & 0.292 & 0.043 & 0.000 & 30 \\
+\quad Proximal nodes & 0.179 & 0.230 & 0.041 & 0.000 & 416 \\
+\quad Overlapped lists & 0.162 & 0.182 & 0.036 & 0.000 & 14 \\
+\quad Non-overlapped lists & 0.089 & 0.106 & 0.028 & 0.000 & 260 \\
+\bottomrule
+\end{tabular}
+\caption{Head-to-head comparisons. The best F1@10 in each group is in bold. Times were measured on a laptop and are only
+comparable with each other.}
+\label{tab:h2h}
+\end{table}
+
+\begin{enumerate}[leftmargin=*, itemsep=3pt]
+    \item \textbf{Repetition must be capped.} TF-IDF sum lets a word count again every time it repeats, so long,
+          repetitive dialogues win, and it comes last (F1@10 0.026). Simply counting
+          \emph{distinct} shared words (Term overlap, 0.122) does far better, and BM25, which
+          saturates repeated words, does best (0.148).
+    \item \textbf{Frequency and length matter.} BM25 beats BIM by 56\% in F1@10. BIM only sees whether a word is
+          present; BM25 also uses how often it appears and how long the dialogue is.
+    \item \textbf{Related terms help recall, not ranking.} GVSM ranks almost exactly like VSM (0.068 vs 0.069)
+          but GVSM and LSI find the most dialogues that share no query word, which no word-matching model can (Fuzzy
+          finds a few through near-spellings). LSI ranks worst of the vector models at this size.
+    \item \textbf{Ranking a Boolean set pays off.} Extended Boolean keeps the documents that Boolean's logic accepts and
+          orders them with p-norm scores, raising F1@10 by 34\% over plain Boolean. Fuzzy (AND) trades
+          precision for tolerance of typing mistakes; Fuzzy (OR) is too loose to rank with.
+    \item \textbf{Structure helps when it points at the right text.} Field BM25 beats BM25 by 51\% on the full
+          text, because it can weight the narrative. On Dialogue only, plain BM25 is best. Overlapped lists (all words in
+          one turn) beat non-overlapped lists by 82\%.
+\end{enumerate}
+
+\subsection*{Models that return a set}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Model} & \textbf{Average retrieved} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} \\
+\midrule
+        Boolean & 10,760 & 0.122 & 0.576 & 0.127 \\
+        Extended Boolean & 491 & 0.122 & 0.454 & 0.128 \\
+        Overlapped lists & 351 & 0.197 & 0.457 & 0.184 \\
+        Fuzzy (AND) & 668 & 0.056 & 0.434 & 0.068 \\
+        Fuzzy (OR) & 998 & 0.003 & 0.276 & 0.006 \\
+\bottomrule
+\end{tabular}
+\caption{Scored on everything each model retrieves (Dialogue + narrative). Extended Boolean, Overlapped lists and Fuzzy
+are cut at their top 1,000.}
+\label{tab:sets}
+\end{table}
+
+Plain Boolean returns about 10,760 dialogues per query with no order, which no
+user can read; Overlapped lists gives the most precise set.
+
+% ===============================================================
+\section{Comparison Across Conditions}
+
+\paragraph{With and without the narrative.} SODA wrote each narrative from its event, so it often repeats the query's
+words. Removing it lowers every model's F1@10, but not equally. The largest drops are
+Field BM25 (81\%), LSI (79\%), Overlapped lists (78\%); the smallest are
+VSM cosine (57\%), TF-IDF sum (57\%), GVSM (58\%), though those start lowest. The Dialogue-only track is the
+fairer test, and there BM25 overtakes Field BM25.
+
+\paragraph{Collection size.} Table~\ref{tab:scale} runs the same queries on growing collections.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{MAP, Dialogue + narrative} & \textbf{10,005} & \textbf{200,010} & \textbf{1,486,896} \\
+\midrule
+        Field BM25 & 0.624 & 0.380 & 0.220 \\
+        BM25 & 0.541 & 0.283 & 0.145 \\
+        Term overlap & 0.487 & 0.237 & 0.117 \\
+        VSM cosine & 0.428 & 0.154 & 0.065 \\
+        GVSM & 0.416 & 0.149 & 0.062 \\
+        LSI & 0.473 & 0.083 & 0.023 \\
+\bottomrule
+\end{tabular}
+\caption{More dialogues means more competition for the top 10. The top four models by F1@10 are the same at every size.}
+\label{tab:scale}
+\end{table}
+
+Every score falls as the collection grows, but the word-based models keep their order. LSI falls fastest: MAP
+0.473 at 10,005 dialogues, 0.023 at 1.49 million.
+
+\paragraph{Search against browsing.} Before reaching a relevant dialogue, a user examines a median of
+7 results with BM25 search, 1,758 items with
+structured guided browsing and 125,467 with a flat list. At this scale,
+browsing only works alongside search.
+
+\paragraph{Non-ranking models.} Filtering reaches its best F1 of 0.501 at threshold
+0.15. Naive Bayes predicts the kind of inference behind a dialogue with accuracy
+0.370 (always guessing the commonest class: 0.254), and K-Means
+reaches purity 0.265: clusters follow subject matter, not inference type.
+
+% ===============================================================
+\section{Choosing a Model for Qadam A Qadam}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{5.0cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{5.2cm}}
+\toprule
+\textbf{Need in the app} & \textbf{Model} & \textbf{Evidence from the comparison} \\
+\midrule
+Rank practice conversations & \textbf{BM25} & Best on Dialogue only; fast \\
+Scenarios with a title and summary & \textbf{Field BM25} & Best overall when a summary field exists \\
+Clinician filters such as ``family but not conflict'' & \textbf{Extended Boolean} & Keeps include and exclude
+logic, and ranks the result \\
+User mistypes a word & \textbf{Fuzzy (AND)} & Finds \emph{friend} from \emph{frend}; use as a fallback \\
+Exploring without a clear goal & \textbf{Guided browsing} & Fine for Qadam's small scenario library \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ===============================================================
+\section{Limitations}
+
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+    \item \textbf{English only.} SODA is in English; Qadam's Urdu side was not evaluated.
+    \item \textbf{Strict answer key.} An on-topic dialogue from a similar event counts as wrong, which understates every
+          model, and LSI and GVSM most.
+    \item \textbf{Tuning.} Settings were tuned on 200,010 dialogues and reused unchanged on the full set.
+    \item \textbf{No significance test}, so close scores should be read as ties.
+\end{itemize}
+
+% ===============================================================
+\begin{thebibliography}{9}
+
+\bibitem{kim2023soda}
+H.~Kim, J.~Hessel, L.~Jiang, P.~West, X.~Lu, Y.~Yu, P.~Zhou, R.~Le~Bras, M.~Alikhani, G.~Kim, M.~Sap and Y.~Choi,
+``SODA: Million-scale dialogue distillation with social commonsense contextualization,'' in \emph{Proc. EMNLP}, 2023.
+
+\bibitem{robertson2009bm25}
+S.~Robertson and H.~Zaragoza, ``The probabilistic relevance framework: BM25 and beyond,'' \emph{Foundations and Trends in
+Information Retrieval}, vol.~3, no.~4, pp.~333--389, 2009.
+
+\bibitem{deerwester1990lsi}
+S.~Deerwester, S.~T.~Dumais, G.~W.~Furnas, T.~K.~Landauer and R.~Harshman, ``Indexing by latent semantic analysis,''
+\emph{Journal of the American Society for Information Science}, vol.~41, no.~6, pp.~391--407, 1990.
+
+\bibitem{wong1985gvsm}
+S.~K.~M.~Wong, W.~Ziarko and P.~C.~N.~Wong, ``Generalized vector spaces model in information retrieval,'' in
+\emph{Proc. ACM SIGIR}, 1985, pp.~18--25.
+
+\bibitem{salton1983extended}
+G.~Salton, E.~A.~Fox and H.~Wu, ``Extended Boolean information retrieval,'' \emph{Communications of the ACM}, vol.~26,
+no.~11, pp.~1022--1036, 1983.
+
+\bibitem{porter1980}
+M.~F.~Porter, ``An algorithm for suffix stripping,'' \emph{Program}, vol.~14, no.~3, pp.~130--137, 1980.
+
+\end{thebibliography}
+
+\end{document}
