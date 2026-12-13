@@ -1,0 +1,864 @@
+\documentclass[a4paper, 12pt, oneside]{uet_thesis}
+\renewcommand\thesection{\arabic{section}}
+\graphicspath{{Figures/}}
+
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{listings}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=black,
+    citecolor=black
+}
+
+\usepackage[compact]{titlesec}
+\titlespacing{\section}{0pt}{*1.5}{*0.5}
+
+\setlength{\parskip}{4pt}
+
+\lstset{
+    language=Python,
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\bfseries\color{black},
+    commentstyle=\itshape\color{gray!80!black},
+    stringstyle=\color{gray!60!black},
+    numbers=left, numberstyle=\tiny\color{gray}, numbersep=6pt,
+    frame=single, framesep=4pt, rulecolor=\color{gray!50},
+    breaklines=true, breakatwhitespace=true, columns=fullflexible, keepspaces=true,
+    showstringspaces=false, tabsize=4, aboveskip=4pt, belowskip=10pt
+}
+
+% ---------------------------------------------------------------
+\begin{document}
+\frontmatter
+
+% A long title makes the cover too tall, so the class pushes it to page 2 and leaves page 1 blank.
+% The subtitle is set smaller to keep the cover on one page.
+\title{\texorpdfstring{Qadam A Qadam\\[4pt]{\large A Bilingual AI Role-Play Partner for Social-Skills Practice
+in Schizophrenia Rehabilitation (IR Module)}}{Qadam A Qadam -- A Bilingual AI Role-Play Partner for Social-Skills
+Practice in Schizophrenia Rehabilitation (IR Module)}}
+
+\session{2023--2027}
+
+\advisor{
+Dr. Khaldoon Khurshid
+}
+
+\authors{
+Mustafa Noor ~~~ 2023-CS-17 \\
+Umer Saqi ~~~ 2023-CS-02 \\
+Sumaira Hafeez ~~~ 2023-CS-01
+}
+
+\addresses{
+\deptname \\
+\univname
+}
+
+\date{\today}
+
+\subject{Information Retrieval -- The Mathematics and Its Code}
+
+\keywords{
+Information Retrieval,
+Formulas,
+Implementation,
+Python
+}
+
+\maketitle
+
+% ---------------------------------------------------------------
+\mainmatter
+\setstretch{1.15}
+
+\fancyhead{}
+\fancyfoot{}
+\lhead{\emph{Qadam -- Mathematics and Code}}
+\rhead{\thepage}
+\pagestyle{fancy}
+
+\section*{How to read this document}
+
+Each section gives a model's formula, then the exact code that computes it. The code is copied from the project's source
+files without changes, and the line numbers on the left are its real line numbers, so any listing can be opened and shown
+live in the editor. Files under \texttt{combined/fast/} are the versions that ran on all 1,486,896 dialogues; tests check
+that they rank exactly like the original week-by-week classes. A few symbols in comments are written in plain text
+(for example \texttt{mu} for $\mu$), because they cannot be printed in a code listing.
+
+\section{Text processing}
+
+Tokenize, drop stop-words, then reduce every word to its stem. (Week 1, slide 11)
+
+\begin{gather*}
+[C](VC)^m[V]
+\end{gather*}
+
+\noindent\texttt{week1/preprocess.py}, line 40: \texttt{preprocess}
+\begin{lstlisting}[firstnumber=40]
+def preprocess(text):
+    """Full pipeline: text -> tokens -> no stop-words -> stems."""
+    return stem(remove_stopwords(tokenize(text)))
+\end{lstlisting}
+
+\noindent\texttt{week1/porter.py}, line 30: \texttt{measure}
+\begin{lstlisting}[firstnumber=30]
+def measure(stem):
+    """m in [C](VC)^m[V]."""
+    return "".join("c" if is_consonant(stem, i) else "v" for i in range(len(stem))).count("vc")
+\end{lstlisting}
+
+\noindent\texttt{week1/porter.py}, line 141: \texttt{stem\_word}
+\begin{lstlisting}[firstnumber=141]
+def stem_word(word):
+    word = word.lower()
+    if word in IRREGULAR:
+        return IRREGULAR[word]
+    if len(word) <= 2:
+        return word
+    for step in (step1a, step1b, step1c, step2, step3, step4, step5a, step5b):
+        word = step(word)
+    return word
+\end{lstlisting}
+
+\section{Term overlap}
+
+Count how many query words a document shares. (Week 1, slides 13--14, 17)
+
+\begin{gather*}
+\text{rank by } |q \cap d|,\ \text{then } \sum_{t \in q \cap d} tf(t,d)
+\end{gather*}
+
+\noindent\texttt{combined/fast/rankers.py}, line 47: \texttt{Rankers.overlap}
+\begin{lstlisting}[firstnumber=47]
+    def overlap(self, query, depth=DEPTH):
+        """Most shared query terms first, ties by total occurrences."""
+        shared, total = np.zeros(self.index.N, np.int32), np.zeros(self.index.N, np.int64)
+        for t in set(preprocess(query)):
+            docs, tfs = self.index.postings(t)
+            shared[docs] += 1
+            total[docs] += tfs
+        return top(shared * 1e7 + total, shared > 0, depth)
+\end{lstlisting}
+
+\section{TF-IDF sum}
+
+The formal pipeline: F picks candidates, R scores them with a swappable weight g. (Week 2, slides 20--22)
+
+\begin{gather*}
+F: Q \rightarrow 2^D \\
+R(q,d) = \sum_{t \in q} w_{t,d}, \quad w_{t,d} = g_t(d) \\
+g_{\text{tf-idf}} = tf \cdot \log_{10}\frac{N}{df}
+\end{gather*}
+
+\noindent\texttt{week2/framework.py}, line 32: \texttt{g\_tfidf}
+\begin{lstlisting}[firstnumber=32]
+def g_tfidf(index, term, doc_id):
+    tf, df = index.tf(term, doc_id), index.df(term)
+    return tf * math.log10(index.N / df) if tf else 0.0
+\end{lstlisting}
+
+\noindent\texttt{combined/fast/rankers.py}, line 58: \texttt{Rankers.weighted\_sum}
+\begin{lstlisting}[firstnumber=58]
+    def weighted_sum(self, query, depth=DEPTH):
+        """R(q, d) = Sum_t tf * log10(N/df), counting a repeated query term each time, as in Week 2."""
+        score, hit = self._zeros()
+        for t in preprocess(query):
+            docs, tfs = self.index.postings(t)
+            if len(docs):
+                score[docs] += tfs * math.log10(self.N / len(docs))
+                hit[docs] = True
+        return top(score, hit, depth)
+\end{lstlisting}
+
+\section{Filtering}
+
+A fixed profile watches a stream and pushes what passes a threshold. (Week 2, slides 18--19)
+
+\begin{gather*}
+\text{deliver } d \iff \cos(profile,d) \ge \theta
+\end{gather*}
+
+\noindent\texttt{week2/filtering.py}, line 26: \texttt{FilteringEngine.score}
+\begin{lstlisting}[firstnumber=26]
+    def score(self, tokens):
+        """Cosine between the profile and the document, using IDF from the stream so far."""
+        tf = Counter(tokens)
+        idf = {t: math.log10((self.seen + 1) / (self.df[t] + 1)) + 1 for t in set(tf) | set(self.profile)}
+        doc_vec = {t: c * idf[t] for t, c in tf.items()}
+        prof_vec = {t: c * idf[t] for t, c in self.profile.items()}
+        dot = sum(v * doc_vec.get(t, 0) for t, v in prof_vec.items())
+        norm = math.sqrt(sum(v * v for v in doc_vec.values())) * math.sqrt(sum(v * v for v in prof_vec.values()))
+        return dot / norm if norm else 0.0
+\end{lstlisting}
+
+\section{Boolean model}
+
+A document either satisfies the logical query or it does not. No ranking. (Week 3, slides 5--9)
+
+\begin{gather*}
+Rel(D,Q) = \begin{cases} 1 & D \text{ satisfies } Q \\ 0 & \text{otherwise} \end{cases}
+\end{gather*}
+
+\noindent\texttt{week3/boolean.py}, line 34: \texttt{to\_postfix}
+\begin{lstlisting}[firstnumber=34]
+def to_postfix(query):
+    """Shunting-yard: infix tokens -> postfix (reverse Polish) list."""
+    output, stack = [], []
+    for tok in _lex(query):
+        if tok == "(":
+            stack.append(tok)
+        elif tok == ")":
+            while stack and stack[-1] != "(":
+                output.append(stack.pop())
+            if not stack:
+                raise BooleanQueryError("Unbalanced ')'")
+            stack.pop()
+        elif tok in PRECEDENCE:
+            # NOT is right-associative unary; AND/OR are left-associative.
+            while (stack and stack[-1] in PRECEDENCE and tok != "NOT"
+                   and PRECEDENCE[stack[-1]] >= PRECEDENCE[tok]):
+                output.append(stack.pop())
+            stack.append(tok)
+        else:
+            output.append(("TERM", tok))
+    while stack:
+        if stack[-1] == "(":
+            raise BooleanQueryError("Unbalanced '('")
+        output.append(stack.pop())
+    return output
+\end{lstlisting}
+
+\noindent\texttt{combined/fast/rankers.py}, line 70: \texttt{Rankers.boolean\_mask}
+\begin{lstlisting}[firstnumber=70]
+    def boolean_mask(self, query):
+        """Rel(D, Q) as a true/false array, evaluating the postfix form on a stack."""
+        universe = self.index.doc_len > 0
+        stack = []
+        for tok in to_postfix(query):
+            if isinstance(tok, tuple):
+                stems = preprocess(tok[1])
+                mask = universe.copy()
+                for s in stems:
+                    current = np.zeros(self.index.N, bool)
+                    current[self.index.postings(s)[0]] = True
+                    mask &= current
+                stack.append(mask)
+            elif tok == "NOT":
+                if not stack:
+                    raise BooleanQueryError("NOT needs an operand")
+                stack.append(universe & ~stack.pop())
+            else:
+                if len(stack) < 2:
+                    raise BooleanQueryError(f"{tok} needs two operands")
+                b, a = stack.pop(), stack.pop()
+                stack.append(a & b if tok == "AND" else a | b)
+        if len(stack) != 1:
+            raise BooleanQueryError("Malformed query")
+        return stack[0]
+\end{lstlisting}
+
+\section{Vector space model}
+
+Documents and queries are vectors; closer direction means more relevant. (Week 3, slides 10--14)
+
+\begin{gather*}
+TF\text{-}IDF(t,d) = tf(t,d) \cdot \log_{10}\frac{N}{df(t)} \\
+\cos(q,d) = \frac{q \cdot d}{\|q\|\,\|d\|}
+\end{gather*}
+
+\noindent\texttt{combined/fast/rankers.py}, line 99: \texttt{Rankers.\_idf}
+\begin{lstlisting}[firstnumber=99]
+    def _idf(self, df):
+        return math.log10(self.N / df) if df else 0.0
+\end{lstlisting}
+
+\noindent\texttt{combined/fast/rankers.py}, line 119: \texttt{Rankers.vsm}
+\begin{lstlisting}[firstnumber=119]
+    def vsm(self, query, depth=DEPTH):
+        """cos(q, d) = q*d / (||q|| ||d||) with TF-IDF weights."""
+        weights = {}
+        for t in preprocess(query):
+            idf = self._idf(self.index.df(t))
+            if idf > 0:
+                weights[t] = weights.get(t, 0.0) + idf
+        q_norm = math.sqrt(sum(w * w for w in weights.values()))
+        score, hit = self._zeros()
+        norms = self.vsm_norms()
+        for t, w in weights.items():
+            docs, tfs = self.index.postings(t)
+            score[docs] += w * tfs * self._idf(len(docs))
+            hit[docs] = True
+        if q_norm:
+            score[hit] /= q_norm * norms[hit]
+        return top(score, hit & (score > 0), depth)
+\end{lstlisting}
+
+\section{Naive Bayes}
+
+Supervised: assign a document to a known category. (Week 3, slide 16)
+
+\begin{gather*}
+\hat{c} = \arg\max_c \left[\log P(c) + \sum_t tf(t,d)\log P(t|c)\right] \\
+P(t|c) = \frac{count(t,c)+1}{\sum_v count(v,c)+|V|}
+\end{gather*}
+
+\noindent\texttt{week3/naive\_bayes.py}, line 20: \texttt{NaiveBayes.fit}
+\begin{lstlisting}[firstnumber=20]
+    def fit(self, texts, labels):
+        self.classes = sorted(set(labels))
+        class_id = {c: i for i, c in enumerate(self.classes)}
+        counts = [Counter(self.analyzer(t)) for t in texts]
+        self.vocab = {t: i for i, t in enumerate(sorted({t for c in counts for t in c}))}
+        tf = np.zeros((len(self.classes), len(self.vocab)))
+        priors = np.zeros(len(self.classes))
+        for c, label in zip(counts, labels):
+            priors[class_id[label]] += 1
+            for t, n in c.items():
+                tf[class_id[label], self.vocab[t]] += n
+        self.log_prior = np.log(priors / priors.sum())
+        smoothed = tf + self.alpha
+        self.log_likelihood = np.log(smoothed) - np.log(smoothed.sum(axis=1, keepdims=True))
+        return self
+\end{lstlisting}
+
+\noindent\texttt{week3/naive\_bayes.py}, line 36: \texttt{NaiveBayes.joint\_log\_likelihood}
+\begin{lstlisting}[firstnumber=36]
+    def joint_log_likelihood(self, text):
+        """log P(c) + Sum tf*log P(t|c), for every class."""
+        scores = self.log_prior.copy()
+        for t, n in Counter(self.analyzer(text)).items():
+            i = self.vocab.get(t)
+            if i is not None:
+                scores += n * self.log_likelihood[:, i]
+        return scores
+\end{lstlisting}
+
+\section{K-Means}
+
+Unsupervised: discover groups with no labels. (Week 3, slide 17)
+
+\begin{gather*}
+J = \sum_c \sum_{x \in c} \|x-\mu_c\|^2
+\end{gather*}
+
+\noindent\texttt{week3/kmeans.py}, line 44: \texttt{plus\_plus}
+\begin{lstlisting}[firstnumber=44]
+def plus_plus(X, k, rng):
+    """Greedy k-means++: try a few candidates per step and keep the one that lowers J the most."""
+    trials = 2 + int(np.log(k))
+    centroids = [X[rng.integers(len(X))]]
+    nearest = ((X - centroids[0]) ** 2).sum(axis=1)
+    for _ in range(1, k):
+        total = nearest.sum()
+        candidates = rng.choice(len(X), trials, p=nearest / total) if total > 0 else rng.integers(len(X), size=trials)
+        options = [np.minimum(nearest, ((X - X[c]) ** 2).sum(axis=1)) for c in candidates]
+        best = int(np.argmin([o.sum() for o in options]))
+        centroids.append(X[candidates[best]])
+        nearest = options[best]
+    return np.array(centroids)
+\end{lstlisting}
+
+\noindent\texttt{week3/kmeans.py}, line 59: \texttt{lloyd}
+\begin{lstlisting}[firstnumber=59]
+def lloyd(X, centroids, max_iter=100):
+    assign = None
+    for _ in range(max_iter):
+        distances = squared_distances(X, centroids)
+        new_assign = distances.argmin(axis=1)
+        if assign is not None and np.array_equal(new_assign, assign):
+            break
+        assign = new_assign
+        for c in range(len(centroids)):
+            members = X[assign == c]
+            if len(members):
+                centroids[c] = members.mean(axis=0)
+    inertia = squared_distances(X, centroids)[np.arange(len(X)), assign].sum()
+    return assign, centroids, float(inertia)
+\end{lstlisting}
+
+\section{Binary Independence Model}
+
+Rank by probability of relevance, using only term presence or absence. (Week 4, slides 5, 9)
+
+\begin{gather*}
+w_t = \log\frac{(r+0.5)(N-df-R+r+0.5)}{(R-r+0.5)(df-r+0.5)} \\
+R=r=0:\quad w_t = \log\frac{N-df+0.5}{df+0.5} \\
+P = \frac{1}{1+e^{-s}}
+\end{gather*}
+
+\noindent\texttt{combined/fast/rankers.py}, line 139: \texttt{Rankers.bim\_weight}
+\begin{lstlisting}[firstnumber=139]
+    def bim_weight(self, df, R=0, r=0):
+        return math.log(((r + 0.5) * (self.N - df - R + r + 0.5)) / ((R - r + 0.5) * (df - r + 0.5)))
+\end{lstlisting}
+
+\noindent\texttt{combined/fast/rankers.py}, line 142: \texttt{Rankers.bim}
+\begin{lstlisting}[firstnumber=142]
+    def bim(self, query, depth=DEPTH):
+        """Sum of Robertson-Sparck Jones weights over the query terms present. Weights may be negative."""
+        score, hit = self._zeros()
+        for t in set(preprocess(query)):
+            docs = self.index.postings(t)[0]
+            if len(docs):
+                score[docs] += self.bim_weight(len(docs))
+                hit[docs] = True
+        return top(score, hit, depth)
+\end{lstlisting}
+
+\noindent\texttt{week4/probabilistic.py}, line 24: \texttt{sigmoid}
+\begin{lstlisting}[firstnumber=24]
+def sigmoid(s):
+    return 1.0 / (1.0 + math.exp(-s))
+\end{lstlisting}
+
+\section{BM25}
+
+A smarter BIM: also uses how often a word appears and how long the document is. (Week 4, slides 10, 19)
+
+\begin{gather*}
+score(q,d) = \sum_{t \in q} IDF(t) \cdot \frac{tf\,(k_1+1)}{tf + k_1\left(1-b+b\frac{|d|}{avgdl}\right)} \\
+IDF(t) = \log\left(1+\frac{N-df+0.5}{df+0.5}\right)
+\end{gather*}
+
+\noindent\texttt{combined/fast/rankers.py}, line 152: \texttt{Rankers.bm25\_idf}
+\begin{lstlisting}[firstnumber=152]
+    def bm25_idf(self, df):
+        return math.log(1 + (self.N - df + 0.5) / (df + 0.5))
+\end{lstlisting}
+
+\noindent\texttt{combined/fast/rankers.py}, line 155: \texttt{Rankers.bm25}
+\begin{lstlisting}[firstnumber=155]
+    def bm25(self, query, k1=1.2, b=0.75, depth=DEPTH):
+        """Sum_t IDF(t) * tf*(k1 + 1) / (tf + k1*(1 - b + b*|d|/avgdl))."""
+        score, hit = self._zeros()
+        norm = 1 - b + b * self.index.doc_len / self.index.avg_len
+        for t in preprocess(query):
+            docs, tfs = self.index.postings(t)
+            if len(docs):
+                tf = tfs.astype(np.float64)
+                score[docs] += self.bm25_idf(len(docs)) * tf * (k1 + 1) / (tf + k1 * norm[docs])
+                hit[docs] = True
+        return top(score, hit, depth)
+\end{lstlisting}
+
+\section{Field BM25}
+
+Treat a dialogue as fields, not flat text, and weight each field. (Week 4, slides 11--13, 19)
+
+\begin{gather*}
+\tilde{tf}(t,d) = \sum_{f} w_f \frac{tf_f}{1-b+b\frac{|f|}{avg_f}} \\
+score = \sum_t IDF(t)\frac{\tilde{tf}\,(k_1+1)}{\tilde{tf}+k_1}
+\end{gather*}
+
+\noindent\texttt{combined/fast/rankers.py}, line 169: \texttt{Rankers.field\_bm25}
+\begin{lstlisting}[firstnumber=169]
+    def field_bm25(self, query, weights, k1=1.2, b=0.75, depth=DEPTH):
+        """ptf = Sum_f w_f * tf_f / B_f, then saturated once: IDF * ptf*(k1 + 1) / (ptf + k1)."""
+        score, hit = self._zeros()
+        for t in set(preprocess(query)):
+            ptf = np.zeros(self.index.N)
+            for f, w in weights.items():
+                if w <= 0 or f not in self.fields:
+                    continue
+                idx = self.c.index(f)
+                docs, tfs = idx.postings(t)
+                if len(docs):
+                    norm = 1 - b + b * idx.doc_len[docs] / (idx.avg_len or 1)
+                    ptf[docs] += w * tfs / norm
+            found = np.flatnonzero(ptf)
+            if len(found):
+                idf = self.bm25_idf(self.index.df(t))
+                score[found] += idf * ptf[found] * (k1 + 1) / (ptf[found] + k1)
+                hit[found] = True
+        return top(score, hit, depth)
+\end{lstlisting}
+
+\section{Overlapped and non-overlapped lists}
+
+All query words must occur together in one region (one turn). High precision. (Week 4, slides 14, 16)
+
+\begin{gather*}
+\text{regions}(q) = \bigcap_{t \in q} L_t \\
+score(d) = |\{r \in \text{regions}(q) : r \subset d\}| \\
+\text{regions}(q) = \bigcup_{t \in q} L_t \\
+coverage(d) = \frac{|\{t \in q : t \text{ occurs in } d\}|}{|q|}
+\end{gather*}
+
+\noindent\texttt{combined/fast/rankers.py}, line 203: \texttt{Rankers.overlapped}
+\begin{lstlisting}[firstnumber=203]
+    def overlapped(self, query, depth=DEPTH):
+        """Regions holding ALL query terms; documents ranked by how many such regions they have."""
+        lists = self._region_lists(query)
+        if not lists or min(len(v) for v in lists.values()) == 0:
+            return np.empty(0, np.int64)
+        common = None
+        for regions in sorted(lists.values(), key=len):
+            common = regions if common is None else np.intersect1d(common, regions, assume_unique=True)
+        count = np.bincount(np.asarray(self.c.region_doc)[common], minlength=self.index.N).astype(np.float64)
+        return top(count, count > 0, depth)
+\end{lstlisting}
+
+\noindent\texttt{combined/fast/rankers.py}, line 214: \texttt{Rankers.non\_overlapped}
+\begin{lstlisting}[firstnumber=214]
+    def non_overlapped(self, query, depth=DEPTH):
+        """Each term searched in its own list; ranked by query-term coverage, then matched regions."""
+        lists = self._region_lists(query)
+        if not lists:
+            return np.empty(0, np.int64)
+        region_doc = np.asarray(self.c.region_doc)
+        covered, matched = np.zeros(self.index.N), np.zeros(self.index.N)
+        seen = []
+        for regions in lists.values():
+            docs = region_doc[regions]
+            covered[np.unique(docs)] += 1
+            seen.append(regions)
+        unique = np.unique(np.concatenate(seen))
+        matched = np.bincount(region_doc[unique], minlength=self.index.N)
+        return top(covered * 1e6 + matched, covered > 0, depth)
+\end{lstlisting}
+
+\section{Proximal nodes}
+
+A word in a connected node still counts, at reduced credit $\lambda$. (Week 4, slide 17)
+
+\begin{gather*}
+score(n) = \sum_{t} \max\left(s(t,n),\ \lambda \max_{m \in N(n)} s(t,m)\right) \\
+score(d) = \max_{n \in d} score(n)
+\end{gather*}
+
+\noindent\texttt{combined/fast/rankers.py}, line 230: \texttt{Rankers.proximal}
+\begin{lstlisting}[firstnumber=230]
+    def proximal(self, query, edges, lam=0.7, k1=1.2, b=0.75, depth=DEPTH):
+        """score(n) = Sum_t max(s(t, n), lambda * max_{m in N(n)} s(t, m)); a document scores its best anchor node."""
+        fields = self.fields
+        neighbours = [[fields.index(m) for m in fields if (a, m) in edges or (m, a) in edges] for a in fields]
+        totals = np.zeros((self.index.N, len(fields)), np.float64)
+        for t in dict.fromkeys(preprocess(query)):
+            whole_df = self.index.df(t)
+            if not whole_df:
+                continue
+            idf = self.bm25_idf(whole_df)
+            s = np.zeros((self.index.N, len(fields)), np.float64)
+            for i, f in enumerate(fields):
+                idx = self.c.index(f)
+                docs, tfs = idx.postings(t)
+                if len(docs):
+                    tf = tfs.astype(np.float64)
+                    norm = 1 - b + b * idx.doc_len[docs] / (idx.avg_len or 1)
+                    s[docs, i] = idf * tf * (k1 + 1) / (tf + k1 * norm)
+            for i, around in enumerate(neighbours):
+                nearby = s[:, around].max(axis=1) if around else 0.0
+                totals[:, i] += np.maximum(s[:, i], lam * nearby)
+        score = totals.max(axis=1)
+        return top(score, score > 0, depth)
+\end{lstlisting}
+
+\section{Browsing models}
+
+Read documents one after another. (Week 5, slides 7--8)
+
+\begin{gather*}
+\text{Browsing Time} = \sum_i t_i \\
+StructuredGuidedBrowsing(D,H,UI) = N \\
+G = (V,E)
+\end{gather*}
+
+\noindent\texttt{browsing/models.py}, line 27: \texttt{browsing\_time}
+\begin{lstlisting}[firstnumber=27]
+def browsing_time(minutes):
+    """Slide 8: 30 + 10 + 45 = 85 minutes."""
+    return sum(minutes)
+\end{lstlisting}
+
+\noindent\texttt{browsing/models.py}, line 136: \texttt{shortest\_path}
+\begin{lstlisting}[firstnumber=136]
+def shortest_path(adjacency, start, goals):
+    """Breadth-first search: fewest link clicks from start to any goal. None if unreachable."""
+    if start in goals:
+        return [start]
+    previous = {start: None}
+    queue = deque([start])
+    while queue:
+        node = queue.popleft()
+        for other in adjacency[node]:
+            if other not in previous:
+                previous[other] = node
+                if other in goals:
+                    path = [other]
+                    while previous[path[-1]] is not None:
+                        path.append(previous[path[-1]])
+                    return path[::-1]
+                queue.append(other)
+    return None
+\end{lstlisting}
+
+\section{Fuzzy model}
+
+Relevance is a degree between 0 and 1, and typos still match. (Week 6, slides 5--9, 16)
+
+\begin{gather*}
+\mu_A(x) \in [0,1] \\
+\mu_t(d) = \max_{v \in d} sim(t,v) \cdot trap(tf(v,d)) \\
+\mu(A \text{ AND } B) = \min(\mu_A,\mu_B) \\
+\mu(\text{NOT } A) = 1-\mu_A \\
+sim(a,b) = \frac{2M}{|a|+|b|} \\
+\mu(A \text{ OR } B) = \max(\mu_A,\mu_B)
+\end{gather*}
+
+\noindent\texttt{setmodels/similarity.py}, line 24: \texttt{matching\_characters}
+\begin{lstlisting}[firstnumber=24]
+def matching_characters(a, b):
+    if not a or not b:
+        return 0
+    i, j, size = longest_block(a, b)
+    if not size:
+        return 0
+    return size + matching_characters(a[:i], b[:j]) + matching_characters(a[i + size:], b[j + size:])
+\end{lstlisting}
+
+\noindent\texttt{setmodels/similarity.py}, line 33: \texttt{similarity}
+\begin{lstlisting}[firstnumber=33]
+def similarity(a, b):
+    """1.0 for identical words, 0.0 for words sharing no characters."""
+    total = len(a) + len(b)
+    if not total:
+        return 1.0
+    return 2.0 * matching_characters(a, b) / total
+\end{lstlisting}
+
+\noindent\texttt{setmodels/fuzzy.py}, line 28: \texttt{trapezoid}
+\begin{lstlisting}[firstnumber=28]
+def trapezoid(x, a=0.0, b=3.0, c=float("inf"), d=float("inf")):
+    """Rises from a to b, flat from b to c, falls from c to d (slide 16)."""
+    rising = (x - a) / (b - a)
+    falling = (d - x) / (d - c) if d > c else np.full_like(x, 1.0, dtype=np.float64)
+    return np.clip(np.minimum(np.minimum(rising, 1.0), falling), 0.0, 1.0)
+\end{lstlisting}
+
+\noindent\texttt{setmodels/fuzzy.py}, line 65: \texttt{Fuzzy.membership}
+\begin{lstlisting}[firstnumber=65]
+    def membership(self, word):
+        """mu_t(d) for every document. A stop-word is neutral, as in the Boolean model."""
+        stems = preprocess(word)
+        if not stems:
+            return np.ones(self.index.N, np.float32)
+        result = np.ones(self.index.N, np.float32)
+        for s in stems:
+            mu = np.zeros(self.index.N, np.float32)
+            for v, sim in self.expand(s):
+                docs, tfs = self.index.postings(v)
+                mu[docs] = np.maximum(mu[docs], sim * trapezoid(tfs.astype(np.float64)))
+            result = np.minimum(result, mu)
+        return result
+\end{lstlisting}
+
+\noindent\texttt{setmodels/fuzzy.py}, line 79: \texttt{Fuzzy.scores}
+\begin{lstlisting}[firstnumber=79]
+    def scores(self, query):
+        """Evaluate the query's postfix form with fuzzy min, max and 1 - mu."""
+        stack = []
+        self.evidence = np.zeros(self.index.N, np.float32)
+        for tok in to_postfix(re.sub(r"\bBUT\s+NOT\b", "AND NOT", query)):
+            if isinstance(tok, tuple):
+                stack.append(self.membership(tok[1]))
+                self.evidence += stack[-1]
+            elif tok == "NOT":
+                stack.append(1.0 - stack.pop())
+            else:
+                b, a = stack.pop(), stack.pop()
+                stack.append(np.minimum(a, b) if tok == "AND" else np.maximum(a, b))
+        return stack[0]
+\end{lstlisting}
+
+\section{Extended Boolean}
+
+Set logic decides what is kept, including BUT NOT. p-norm scores order the results (beyond the slides). (Week 6, slides 10--12, 16)
+
+\begin{gather*}
+(A \cup B) \setminus C \\
+OR_p = \left(\frac{w_a^p+w_b^p}{2}\right)^{1/p} \\
+AND_p = 1-\left(\frac{(1-w_a)^p+(1-w_b)^p}{2}\right)^{1/p}
+\end{gather*}
+
+\noindent\texttt{setmodels/extended\_boolean.py}, line 32: \texttt{and\_p}
+\begin{lstlisting}[firstnumber=32]
+def and_p(a, b, p):
+    return 1.0 - (((1.0 - a) ** p + (1.0 - b) ** p) / 2.0) ** (1.0 / p)
+\end{lstlisting}
+
+\noindent\texttt{setmodels/extended\_boolean.py}, line 36: \texttt{or\_p}
+\begin{lstlisting}[firstnumber=36]
+def or_p(a, b, p):
+    return ((a ** p + b ** p) / 2.0) ** (1.0 / p)
+\end{lstlisting}
+
+\noindent\texttt{setmodels/extended\_boolean.py}, line 44: \texttt{ExtendedBoolean.weights}
+\begin{lstlisting}[firstnumber=44]
+    def weights(self, word):
+        out = np.zeros(self.index.N, np.float32)
+        for s in preprocess(word):
+            docs, tfs = self.index.postings(s)
+            if len(docs):
+                idf = math.log10(self.r.N / len(docs)) / math.log10(self.r.N)
+                out[docs] = np.maximum(out[docs], tfs / (tfs + 1.0) * idf)
+        return out
+\end{lstlisting}
+
+\noindent\texttt{setmodels/extended\_boolean.py}, line 65: \texttt{ExtendedBoolean.rank}
+\begin{lstlisting}[firstnumber=65]
+    def rank(self, query, depth=1000):
+        ids = np.flatnonzero(self.r.boolean_mask(normalize_query(query)))
+        s = self.scores(query)
+        return ids[np.argsort(-s[ids], kind="stable")][:depth]
+\end{lstlisting}
+
+\section{Generalized Vector Space Model}
+
+Terms are no longer unrelated axes: correlated words share weight. (Week 7, slides 6--9, 16)
+
+\begin{gather*}
+\vec{d_j} = \sum_{i=1}^{n} w_{ij}\,\vec{g_i} \\
+sim(q,d) = \frac{q^T G\, d}{\sqrt{q^T G\, q}\,\sqrt{d^T G\, d}}
+\end{gather*}
+
+\noindent\texttt{week7/gvsm.py}, line 28: \texttt{correlation\_matrix}
+\begin{lstlisting}[firstnumber=28]
+def correlation_matrix(A):
+    """G from a term-document matrix: cosine between the term rows."""
+    A = np.asarray(A, float)
+    unit = A / np.maximum(np.linalg.norm(A, axis=1, keepdims=True), 1e-12)
+    return unit @ unit.T
+\end{lstlisting}
+
+\noindent\texttt{week7/gvsm.py}, line 22: \texttt{exact\_similarity}
+\begin{lstlisting}[firstnumber=22]
+def exact_similarity(q, d, G):
+    """sim(q, d) with the full matrix G. With G = identity this is ordinary cosine (slide 7)."""
+    q, d = np.asarray(q, float), np.asarray(d, float)
+    return float(q @ G @ d / (np.sqrt(q @ G @ q) * np.sqrt(d @ G @ d)))
+\end{lstlisting}
+
+\noindent\texttt{week7/gvsm.py}, line 68: \texttt{GVSM.expanded\_query}
+\begin{lstlisting}[firstnumber=68]
+    def expanded_query(self, query_terms):
+        """G q: each query word spreads its weight onto correlated words."""
+        out = {}
+        for term in query_terms:
+            df = self.index.df(term)
+            idf = math.log10(self.r.N / df) if df else 0.0
+            for other, g in self.related(term):
+                out[other] = out.get(other, 0.0) + g * idf
+        return out
+\end{lstlisting}
+
+\section{Latent Semantic Indexing}
+
+SVD finds hidden concepts, so a text can match without sharing a word. (Week 7, slides 10--13)
+
+\begin{gather*}
+A \approx U_k \Sigma_k V_k^T \\
+\hat{q} = U_k^T q \\
+score(q,d) = \cos(\hat{q},\hat{d})
+\end{gather*}
+
+\noindent\texttt{week7/lsi.py}, line 20: \texttt{term\_document\_matrix}
+\begin{lstlisting}[firstnumber=20]
+def term_document_matrix(index, min_df=5):
+    """Weighted A as a sparse matrix: w = (1 + log10 tf) * log10(N/df). Returns (A, term ids kept, idf)."""
+    ptr = np.asarray(index.ptr)
+    df = np.diff(ptr)
+    n = int(np.count_nonzero(index.doc_len))
+    kept = np.flatnonzero((df >= min_df) & (df < n))
+    idf = np.log10(n / df[kept])
+    indptr = np.r_[0, np.cumsum(df[kept])]
+    rows = np.empty(indptr[-1], np.int32)
+    data = np.empty(indptr[-1], np.float32)
+    for i, t in enumerate(kept):
+        a, b = int(ptr[t]), int(ptr[t + 1])
+        rows[indptr[i]:indptr[i + 1]] = index.docs[a:b]
+        data[indptr[i]:indptr[i + 1]] = (1 + np.log10(index.tfs[a:b].astype(np.float32))) * idf[i]
+    # stored by term, so this is A^T in compressed-row form: documents x terms by row of terms
+    At = sp.csc_matrix((data, rows, indptr), shape=(index.N, len(kept)))
+    return At.tocsr(), kept, idf
+\end{lstlisting}
+
+\noindent\texttt{week7/lsi.py}, line 52: \texttt{truncated\_svd}
+\begin{lstlisting}[firstnumber=52]
+def truncated_svd(At, k, oversample=20, power=3, seed=0):
+    """Top k of A's left singular vectors and values, by subspace iteration on A A^T."""
+    rng = np.random.default_rng(seed)
+    X = rng.standard_normal((At.shape[1], k + oversample), dtype=np.float32)
+    for _ in range(power):
+        X, _ = np.linalg.qr(multiply_AAt(At, X))
+    small = X.T @ multiply_AAt(At, X)
+    values, vectors = np.linalg.eigh(small)
+    order = np.argsort(values)[::-1][:k]
+    return X @ vectors[:, order], np.sqrt(np.maximum(values[order], 0))
+\end{lstlisting}
+
+\noindent\texttt{week7/lsi.py}, line 95: \texttt{LSI.fold\_in}
+\begin{lstlisting}[firstnumber=95]
+    def fold_in(self, query):
+        """q_hat = U_k^T q, normalized. Zeros if no query word is in the matrix."""
+        q = np.zeros(len(self.kept), np.float32)
+        for term in preprocess(query):
+            t = self.index.vocab.get(term)
+            i = None if t is None else self.position.get(t)
+            if i is not None:
+                q[i] += self.idf[i]
+        z = self.U.T @ q
+        norm = np.linalg.norm(z)
+        return z / norm if norm else z
+\end{lstlisting}
+
+\section{Evaluation metrics}
+
+Precision, recall, F1 and accuracy from the confusion counts, and the ranked metrics.
+
+\begin{gather*}
+P=\frac{TP}{TP+FP},\quad R=\frac{TP}{TP+FN},\quad F_1=\frac{2PR}{P+R},\quad \text{Accuracy}=\frac{TP+TN}{N} \\
+AP=\frac{1}{|Rel|}\sum_k P@k\cdot rel_k,\qquad nDCG@k=\frac{\sum_{i=1}^{k}(2^{g_i}-1)/\log_2(i+1)}{IDCG@k}
+\end{gather*}
+
+\noindent\texttt{combined/evaluate.py}, line 62: \texttt{confusion\_scores}
+\begin{lstlisting}[firstnumber=62]
+def confusion_scores(tp, retrieved, relevant, N):
+    fp, fn = retrieved - tp, relevant - tp
+    tn = N - tp - fp - fn
+    precision = tp / retrieved if retrieved else 0.0
+    recall = tp / relevant if relevant else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    specificity = tn / (tn + fp) if tn + fp else 0.0
+    return {"accuracy": (tp + tn) / N, "balanced_accuracy": (recall + specificity) / 2,
+            "precision": precision, "recall": recall, "f1": f1}
+\end{lstlisting}
+
+\noindent\texttt{week5/metrics.py}, line 16: \texttt{average\_precision}
+\begin{lstlisting}[firstnumber=16]
+def average_precision(ranking, relevant):
+    """Mean of precision at each rank where a relevant doc appears; missing relevant docs count as 0."""
+    hits, total = 0, 0.0
+    for i, d in enumerate(ranking, 1):
+        if d in relevant:
+            hits += 1
+            total += hits / i
+    return total / len(relevant) if relevant else 0.0
+\end{lstlisting}
+
+\noindent\texttt{week5/metrics.py}, line 26: \texttt{ndcg\_at\_k}
+\begin{lstlisting}[firstnumber=26]
+def ndcg_at_k(ranking, relevant, k):
+    """Graded: gain = 2^grade - 1, discounted by log2(rank + 1)."""
+    dcg = sum((2 ** relevant.get(d, 0) - 1) / math.log2(i + 1) for i, d in enumerate(ranking[:k], 1))
+    ideal = sorted(relevant.values(), reverse=True)[:k]
+    idcg = sum((2 ** g - 1) / math.log2(i + 1) for i, g in enumerate(ideal, 1))
+    return dcg / idcg if idcg else 0.0
+\end{lstlisting}
+
+\end{document}
